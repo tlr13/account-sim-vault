@@ -1545,6 +1545,33 @@ a:hover {
    Projects Table & Account Card Auto-Linked Projects
    ========================================================================== */
 
+.project-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.project-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.segmented-tab.active .project-tab-count {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
 .project-quick-add {
   padding: 16px;
 }
@@ -1655,7 +1682,7 @@ a:hover {
 
 .project-inline-edit-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1694,7 +1721,30 @@ a:hover {
   border-color: var(--brand);
 }
 
+.project-chip-claude {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.project-chip-claude:hover {
+  border-color: var(--warning);
+}
+
 @media (max-width: 768px) {
+  .project-tabs-bar .segmented-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .project-tabs-bar .segmented-tab {
+    justify-content: center;
+    padding: 7px 6px;
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
   .project-quick-add-grid {
     grid-template-columns: 1fr;
   }

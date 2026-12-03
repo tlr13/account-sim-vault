@@ -167,19 +167,28 @@ export function buildSearchEntries(
       accountMap.get(prj.accountId) ??
       (prj.email.trim() ? accountByEmailLower.get(prj.email.trim().toLowerCase()) : undefined);
     const email = prj.email.trim() || owner?.email || '';
+    const isClaude = prj.platform === 'claude';
+    const platformLabel = isClaude ? 'Project Claude' : 'Project Antigravity';
     entries.push({
       id: prj.id,
       category: 'project',
       title: prj.name,
       subtitle: email || 'Belum ada email terpilih',
-      detailLine: [owner?.aliasLabel, prj.notes].filter(Boolean).join(' · '),
+      detailLine: [platformLabel, owner?.aliasLabel, prj.notes].filter(Boolean).join(' · '),
       ownerAccountId: owner?.id,
       ownerEmailText: email,
       copyValue: email || prj.name,
       copyLabel: email ? 'Salin Email' : 'Salin Project',
-      badgeText: 'Project',
-      badgeTone: 'info',
-      keywords: [prj.name, email, owner?.aliasLabel ?? '', prj.notes].join(' '),
+      badgeText: isClaude ? 'Claude' : 'Antigravity',
+      badgeTone: isClaude ? 'warning' : 'info',
+      keywords: [
+        prj.name,
+        email,
+        platformLabel,
+        isClaude ? 'claude' : 'antigravity',
+        owner?.aliasLabel ?? '',
+        prj.notes,
+      ].join(' '),
       tagsText: '',
       customFieldsText: '',
       notes: prj.notes,

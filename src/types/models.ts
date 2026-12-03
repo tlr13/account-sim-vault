@@ -144,11 +144,14 @@ export interface OtherAsset {
   updatedAt: string;
 }
 
+export type ProjectPlatform = 'antigravity' | 'claude';
+
 export interface ProjectItem {
   id: string;
   name: string;
   email: string;
   accountId: string; // '' jika email tidak/belum ada di daftar GoogleAccount
+  platform: ProjectPlatform;
   notes: string;
   updatedAt: string;
 }
@@ -345,12 +348,39 @@ export function parseTagsInput(raw: string): string[] {
     .filter(Boolean);
 }
 
+export function generateProjectId(platform: ProjectPlatform): string {
+  return generateId(platform === 'claude' ? 'prj_claude' : 'prj_ag');
+}
+
+export function syncProjectIdPlatform(id: string, platform: ProjectPlatform): string {
+  const clean = id.trim();
+  const suffix = clean
+    .replace(/^prj_claude_/, '')
+    .replace(/^prj_ag_/, '')
+    .replace(/^prj_/, '');
+  if (!suffix) return generateProjectId(platform);
+  return `${platform === 'claude' ? 'prj_claude' : 'prj_ag'}_${suffix}`;
+}
+
+export function resolveProjectPlatform(
+  rawPlatform?: string,
+  id?: string
+): ProjectPlatform {
+  const normalized = (rawPlatform ?? '').trim().toLowerCase();
+  if (normalized === 'claude') return 'claude';
+  if (normalized === 'antigravity') return 'antigravity';
+  if ((id ?? '').trim().toLowerCase().startsWith('prj_claude_')) return 'claude';
+  return 'antigravity';
+}
+
 export function normalizeProjectRecord(raw: Partial<ProjectItem>): ProjectItem {
+  const platform = resolveProjectPlatform(raw.platform, raw.id);
   return {
-    id: raw.id || generateId('prj'),
+    id: raw.id || generateProjectId(platform),
     name: (raw.name ?? '').trim(),
     email: (raw.email ?? '').trim(),
     accountId: raw.accountId ?? '',
+    platform,
     notes: raw.notes ?? '',
     updatedAt: raw.updatedAt ?? new Date().toISOString(),
   };

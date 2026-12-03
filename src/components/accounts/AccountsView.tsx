@@ -19,6 +19,7 @@ import {
   type AccountStatus,
   type GoogleAccount,
   type ProjectItem,
+  type ProjectPlatform,
   type VaultData,
   type ViewMode,
 } from '../../types/models';
@@ -28,7 +29,7 @@ interface AccountsViewProps {
   vault: VaultData;
   privacyMask: boolean;
   onOpenAccount: (accountId: string) => void;
-  onOpenProjects: () => void;
+  onOpenProjects: (tab?: ProjectPlatform) => void;
   onAddAccount: () => void;
   onEditAccount: (account: GoogleAccount) => void;
   onSaveAccountNotes: (account: GoogleAccount, notes: string) => void;
@@ -473,12 +474,18 @@ export function AccountsView({
                             <button
                               key={prj.id}
                               type="button"
-                              className="project-chip"
-                              title="Buka daftar Project"
-                              onClick={onOpenProjects}
+                              className={`project-chip${prj.platform === 'claude' ? ' project-chip-claude' : ''}`}
+                              title={
+                                prj.platform === 'claude'
+                                  ? 'Buka di tab Project Claude'
+                                  : 'Buka di tab Project Antigravity'
+                              }
+                              onClick={() => onOpenProjects(prj.platform)}
                             >
                               <FolderKanban size={11} />
-                              <span>{prj.name}</span>
+                              <span>
+                                {prj.platform === 'claude' ? `Claude · ${prj.name}` : prj.name}
+                              </span>
                             </button>
                           ))}
                         </div>
@@ -661,7 +668,7 @@ export function AccountsView({
                         type="button"
                         className="btn btn-ghost btn-sm"
                         style={{ height: 24, padding: '0 7px', fontSize: 11.5 }}
-                        onClick={onOpenProjects}
+                        onClick={() => onOpenProjects()}
                       >
                         Kelola
                       </button>
@@ -671,10 +678,12 @@ export function AccountsView({
                         <button
                           key={prj.id}
                           type="button"
-                          className="project-chip"
-                          onClick={onOpenProjects}
+                          className={`project-chip${prj.platform === 'claude' ? ' project-chip-claude' : ''}`}
+                          onClick={() => onOpenProjects(prj.platform)}
                         >
-                          <span>{prj.name}</span>
+                          <span>
+                            {prj.platform === 'claude' ? `Claude · ${prj.name}` : prj.name}
+                          </span>
                         </button>
                       ))}
                     </div>

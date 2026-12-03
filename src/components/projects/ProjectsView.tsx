@@ -1,26 +1,32 @@
 import {
+  Bot,
   Check,
   Copy,
   Edit3,
   FolderKanban,
   GripVertical,
   Plus,
+  Rocket,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import {
-  generateId,
+  generateProjectId,
   reorderProjectList,
+  syncProjectIdPlatform,
   type GoogleAccount,
   type ProjectItem,
+  type ProjectPlatform,
   type VaultData,
 } from '../../types/models';
 
 interface ProjectsViewProps {
   vault: VaultData;
-  onSaveProject: (project: ProjectItem) => void;
+  activeTab: ProjectPlatform;
+  onChangeTab: (tab: ProjectPlatform) => void;
+  onSaveProject: (project: ProjectItem, previousId?: string) => void;
   onDeleteProject: (id: string) => void;
   onReorderProjects: (projects: ProjectItem[]) => void;
   onOpenAccount: (accountId: string) => void;
@@ -31,6 +37,8 @@ const CUSTOM_EMAIL_SENTINEL = '__custom__';
 
 export function ProjectsView({
   vault,
+  activeTab,
+  onChangeTab,
   onSaveProject,
   onDeleteProject,
   onReorderProjects,
@@ -50,6 +58,7 @@ export function ProjectsView({
   const [editName, setEditName] = useState('');
   const [editEmailChoice, setEditEmailChoice] = useState('');
   const [editCustomEmail, setEditCustomEmail] = useState('');
+  const [editPlatform, setEditPlatform] = useState<ProjectPlatform>('antigravity');
   const [editNotes, setEditNotes] = useState('');
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -90,10 +99,28 @@ export function ProjectsView({
     return prj.email.trim() || matched?.email || '';
   };
 
+  const tabCounts = useMemo(() => {
+    let antigravity = 0;
+    let claude = 0;
+    for (const prj of vault.projects) {
+      if (prj.platform === 'claude') claude += 1;
+      else antigravity += 1;
+    }
+    return { antigravity, claude };
+  }, [vault.projects]);
+
+  const tabProjects = useMemo(
+    () =>
+      vault.projects.filter((prj) =>
+        activeTab === 'claude' ? prj.platform === 'claude' : prj.platform !== 'claude'
+      ),
+    [vault.projects, activeTab]
+  );
+
   const uniqueEmails = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
-    for (const prj of vault.projects) {
+    for (const prj of tabProjects) {
       const em = resolveProjectEmail(prj);
       const key = em.toLowerCase();
       if (em && !seen.has(key)) {
@@ -103,13 +130,19 @@ export function ProjectsView({
     }
     return list.sort((a, b) => a.localeCompare(b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault.projects, vault.googleAccounts]);
+  }, [tabProjects, vault.googleAccounts]);
+
+  const activeEmailFilter =
+    emailFilter === 'all' ||
+    uniqueEmails.some((em) => em.toLowerCase() === emailFilter.toLowerCase())
+      ? emailFilter
+      : 'all';
 
   const filteredProjects = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return vault.projects.filter((prj) => {
+    return tabProjects.filter((prj) => {
       const em = resolveProjectEmail(prj);
-      if (emailFilter !== 'all' && em.toLowerCase() !== emailFilter.toLowerCase()) {
+      if (activeEmailFilter !== 'all' && em.toLowerCase() !== activeEmailFilter.toLowerCase()) {
         return false;
       }
       if (!q) return true;
@@ -120,12 +153,19 @@ export function ProjectsView({
         .includes(q);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vault.projects, vault.googleAccounts, query, emailFilter]);
+  }, [tabProjects, vault.googleAccounts, query, activeEmailFilter]);
+
+  const resolvedSelectedEmail =
+    selectedEmail === CUSTOM_EMAIL_SENTINEL
+      ? CUSTOM_EMAIL_SENTINEL
+      : vault.googleAccounts.some((a) => a.email === selectedEmail)
+        ? selectedEmail
+        : (vault.googleAccounts[0]?.email ?? CUSTOM_EMAIL_SENTINEL);
 
   const effectiveAddEmail =
-    selectedEmail === CUSTOM_EMAIL_SENTINEL || vault.googleAccounts.length === 0
+    resolvedSelectedEmail === CUSTOM_EMAIL_SENTINEL || vault.googleAccounts.length === 0
       ? customEmail.trim()
-      : selectedEmail.trim();
+      : resolvedSelectedEmail.trim();
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,16 +176,17 @@ export function ProjectsView({
     const matched = cleanEmail ? accountByEmail.get(cleanEmail.toLowerCase()) : undefined;
 
     onSaveProject({
-      id: generateId('prj'),
+      id: generateProjectId(activeTab),
       name: cleanName,
       email: matched?.email ?? cleanEmail,
       accountId: matched?.id ?? '',
+      platform: activeTab,
       notes: '',
       updatedAt: new Date().toISOString(),
     });
 
     setNameInput('');
-    if (selectedEmail === CUSTOM_EMAIL_SENTINEL) {
+    if (resolvedSelectedEmail === CUSTOM_EMAIL_SENTINEL) {
       setCustomEmail('');
     }
   };
@@ -157,6 +198,7 @@ export function ProjectsView({
     );
     setEditingId(prj.id);
     setEditName(prj.name);
+    setEditPlatform(prj.platform === 'claude' ? 'claude' : 'antigravity');
     if (existsInAccounts) {
       setEditEmailChoice(accountByEmail.get(currentEmail.toLowerCase())!.email);
       setEditCustomEmail('');
@@ -187,15 +229,22 @@ export function ProjectsView({
         ? editCustomEmail.trim()
         : editEmailChoice.trim();
     const matched = finalEmail ? accountByEmail.get(finalEmail.toLowerCase()) : undefined;
+    const nextId =
+      editPlatform !== prj.platform ? syncProjectIdPlatform(prj.id, editPlatform) : prj.id;
 
-    onSaveProject({
-      ...prj,
-      name: cleanName,
-      email: matched?.email ?? finalEmail,
-      accountId: matched?.id ?? '',
-      notes: editNotes.trim(),
-      updatedAt: new Date().toISOString(),
-    });
+    onSaveProject(
+      {
+        ...prj,
+        id: nextId,
+        name: cleanName,
+        email: matched?.email ?? finalEmail,
+        accountId: matched?.id ?? '',
+        platform: editPlatform,
+        notes: editNotes.trim(),
+        updatedAt: new Date().toISOString(),
+      },
+      prj.id
+    );
     cancelEditing();
   };
 
@@ -204,6 +253,14 @@ export function ProjectsView({
     setDropTarget(null);
     touchDragIdRef.current = null;
     dropTargetRef.current = null;
+  };
+
+  const handleSwitchTab = (nextTab: ProjectPlatform) => {
+    if (nextTab === activeTab) return;
+    cancelEditing();
+    resetDragState();
+    setEmailFilter('all');
+    onChangeTab(nextTab);
   };
 
   const applyReorder = (sourceId: string, targetId: string, position: 'before' | 'after') => {
@@ -255,6 +312,8 @@ export function ProjectsView({
     resetDragState();
   };
 
+  const activeLabel = activeTab === 'claude' ? 'Project Claude' : 'Project Antigravity';
+
   return (
     <>
       <div className="page-header">
@@ -268,18 +327,53 @@ export function ProjectsView({
         </div>
       </div>
 
+      {/* Sub-Menu Tabs: Project Antigravity | Project Claude */}
+      <div className="project-tabs-bar">
+        <div className="segmented-tabs" role="tablist" aria-label="Kategori Project">
+          <button
+            id="project-tab-antigravity"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'antigravity'}
+            className={`segmented-tab${activeTab === 'antigravity' ? ' active' : ''}`}
+            onClick={() => handleSwitchTab('antigravity')}
+          >
+            <Rocket size={15} />
+            <span>Project Antigravity</span>
+            <span className="project-tab-count">{tabCounts.antigravity}</span>
+          </button>
+
+          <button
+            id="project-tab-claude"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'claude'}
+            className={`segmented-tab${activeTab === 'claude' ? ' active' : ''}`}
+            onClick={() => handleSwitchTab('claude')}
+          >
+            <Bot size={15} />
+            <span>Project Claude</span>
+            <span className="project-tab-count">{tabCounts.claude}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Quick Add Bar */}
       <form className="surface-card project-quick-add" onSubmit={handleQuickAdd}>
         <div className="project-quick-add-grid">
           <div className="form-field">
             <label className="form-label" htmlFor="quick-project-name">
-              Nama Project
+              Nama {activeLabel}
             </label>
             <input
               id="quick-project-name"
               type="text"
               className="form-input"
-              placeholder="Contoh: lamar kerja, ppid bapenda kubar, roblox..."
+              placeholder={
+                activeTab === 'claude'
+                  ? 'Contoh: riset claude, automasi skrip, draft artikel...'
+                  : 'Contoh: lamar kerja, ppid bapenda kubar, roblox...'
+              }
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
             />
@@ -294,7 +388,7 @@ export function ProjectsView({
                 <select
                   id="quick-project-email"
                   className="form-select"
-                  value={selectedEmail}
+                  value={resolvedSelectedEmail}
                   onChange={(e) => setSelectedEmail(e.target.value)}
                 >
                   {vault.googleAccounts.map((acc) => (
@@ -307,7 +401,7 @@ export function ProjectsView({
                   ))}
                   <option value={CUSTOM_EMAIL_SENTINEL}>+ Ketik email lain secara manual...</option>
                 </select>
-                {selectedEmail === CUSTOM_EMAIL_SENTINEL && (
+                {resolvedSelectedEmail === CUSTOM_EMAIL_SENTINEL && (
                   <input
                     type="email"
                     className="form-input"
@@ -362,7 +456,7 @@ export function ProjectsView({
               type="text"
               className="form-input"
               style={{ paddingLeft: 32, height: 36 }}
-              placeholder="Cari nama project atau email..."
+              placeholder={`Cari di ${activeLabel} atau email...`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -373,10 +467,10 @@ export function ProjectsView({
           className="form-select"
           aria-label="Filter berdasarkan email"
           style={{ width: 'auto', minWidth: 180, maxWidth: '100%', height: 36 }}
-          value={emailFilter}
+          value={activeEmailFilter}
           onChange={(e) => setEmailFilter(e.target.value)}
         >
-          <option value="all">Semua Email ({vault.projects.length})</option>
+          <option value="all">Semua Email ({tabProjects.length})</option>
           {uniqueEmails.map((em) => (
             <option key={em} value={em}>
               {em}
@@ -390,13 +484,13 @@ export function ProjectsView({
         <div className="empty-state">
           <FolderKanban size={28} color="var(--ink-muted)" />
           <div style={{ fontWeight: 600 }}>
-            {vault.projects.length === 0
-              ? 'Belum ada daftar project'
-              : 'Tidak ada project yang cocok dengan pencarian'}
+            {tabProjects.length === 0
+              ? `Belum ada daftar ${activeLabel}`
+              : `Tidak ada ${activeLabel} yang cocok dengan pencarian`}
           </div>
           <div style={{ fontSize: 13, color: 'var(--ink-muted)', maxWidth: 420 }}>
-            Isi nama project &amp; pilih email di atas — nanti otomatis tampil rapi seperti tabel{' '}
-            <span className="mono">no | project | email</span>.
+            Isi nama project &amp; pilih email di atas — langsung masuk ke tab{' '}
+            <strong>{activeLabel}</strong> dengan urutan yang bisa digeser.
           </div>
         </div>
       ) : (
@@ -473,6 +567,17 @@ export function ProjectsView({
                                 onChange={(e) => setEditCustomEmail(e.target.value)}
                               />
                             )}
+                            <select
+                              className="form-select"
+                              aria-label="Kategori Project"
+                              value={editPlatform}
+                              onChange={(e) =>
+                                setEditPlatform(e.target.value as ProjectPlatform)
+                              }
+                            >
+                              <option value="antigravity">Project Antigravity</option>
+                              <option value="claude">Project Claude</option>
+                            </select>
                             <input
                               type="text"
                               className="form-input"

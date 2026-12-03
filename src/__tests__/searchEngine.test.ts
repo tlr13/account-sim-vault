@@ -63,10 +63,17 @@ describe('Global Reverse-Lookup Search Engine', () => {
     expect(noteMatch[0].ownerAccount?.email).toBe(vault.googleAccounts[0].email);
   });
 
-  it('finds projects from the Projects list and surfaces their owner email', () => {
+  it('finds projects from both Antigravity and Claude tabs and surfaces their owner email', () => {
     const results = searchVault(vault, 'laporan skp ekin');
     expect(results.length).toBeGreaterThan(0);
     expect(results[0].category).toBe('project');
+    expect(results[0].badgeText).toBe('Antigravity');
     expect(results[0].copyValue).toBe('rafi.personal@gmail.com');
+
+    const claudeResults = searchVault(vault, 'riset prompt claude');
+    expect(claudeResults.length).toBeGreaterThan(0);
+    expect(claudeResults[0].category).toBe('project');
+    expect(claudeResults[0].badgeText).toBe('Claude');
+    expect(claudeResults[0].copyValue).toBe('rafi.personal@gmail.com');
   });
 });

@@ -73,6 +73,7 @@ import {
   type OtherAsset,
   type PhoneNumber,
   type ProjectItem,
+  type ProjectPlatform,
   type Subscription,
   type SyncSettings,
   type VaultData,
@@ -137,6 +138,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [itemsSubTab, setItemsSubTab] = useState<ItemsSubTab>('cloud');
+  const [projectsSubTab, setProjectsSubTab] = useState<ProjectPlatform>('antigravity');
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -581,6 +583,8 @@ export default function App() {
     if (res.category === 'account') {
       openAccountDetail(res.id);
     } else if (res.category === 'project') {
+      const found = (vault.projects ?? []).find((p) => p.id === res.id);
+      if (found) setProjectsSubTab(found.platform === 'claude' ? 'claude' : 'antigravity');
       navigateTab('projects');
     } else if (res.category === 'phone') {
       navigateTab('phones');
@@ -755,14 +759,15 @@ export default function App() {
     showToast(`Aset ${item.title} disimpan.`);
   };
 
-  const saveProject = (project: ProjectItem) => {
+  const saveProject = (project: ProjectItem, previousId?: string) => {
+    const matchId = previousId ?? project.id;
     commitVault((prev) => {
       const list = prev.projects ?? [];
-      const exists = list.some((p) => p.id === project.id);
+      const exists = list.some((p) => p.id === matchId);
       return {
         ...prev,
         projects: exists
-          ? list.map((p) => (p.id === project.id ? project : p))
+          ? list.map((p) => (p.id === matchId ? project : p))
           : [...list, project],
       };
     });
@@ -1056,7 +1061,10 @@ export default function App() {
                 vault={vault}
                 privacyMask={privacyMask}
                 onOpenAccount={openAccountDetail}
-                onOpenProjects={() => navigateTab('projects')}
+                onOpenProjects={(tab) => {
+                  if (tab) setProjectsSubTab(tab);
+                  navigateTab('projects');
+                }}
                 onAddAccount={() => setAccountModal({ open: true, editing: null })}
                 onEditAccount={(acc) => setAccountModal({ open: true, editing: acc })}
                 onSaveAccountNotes={(acc, nextNotes) => {
@@ -1079,6 +1087,8 @@ export default function App() {
           {activeTab === 'projects' && (
             <ProjectsView
               vault={vault}
+              activeTab={projectsSubTab}
+              onChangeTab={setProjectsSubTab}
               onSaveProject={saveProject}
               onDeleteProject={deleteProject}
               onReorderProjects={reorderProjects}

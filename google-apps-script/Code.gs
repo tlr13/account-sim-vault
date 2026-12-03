@@ -66,6 +66,7 @@ const SHEET_SCHEMAS = {
     'no',
     'project',
     'email',
+    'platform',
     'notes',
     'id',
     'account_id',
@@ -329,13 +330,24 @@ function readVault(ss) {
   const projects = readTableObjects(ss, 'Projects')
     .filter((r) => String(r.project || r.name || '').trim() !== '')
     .map((r) => {
+      const idStr = String(r.id || 'prj_row_' + r._rowIndex).trim();
       const emailStr = String(r.email || '').trim();
       const matchedId = accountIdByEmail[emailStr.toLowerCase()] || '';
+      const rawPlatform = String(r.platform || '').trim().toLowerCase();
+      const platform =
+        rawPlatform === 'claude'
+          ? 'claude'
+          : rawPlatform === 'antigravity'
+            ? 'antigravity'
+            : idStr.toLowerCase().indexOf('prj_claude_') === 0
+              ? 'claude'
+              : 'antigravity';
       return {
-        id: String(r.id || 'prj_row_' + r._rowIndex),
+        id: idStr,
         name: String(r.project || r.name || '').trim(),
         email: emailStr,
         accountId: String(r.account_id || matchedId || '').trim(),
+        platform: platform,
         notes: String(r.notes || '').trim(),
         updatedAt: String(r.updated_at || nowIso),
       };
@@ -515,6 +527,7 @@ function writeVault(ss, vault) {
     idx + 1,
     prj.name || '',
     prj.email || emailByAccountId[prj.accountId] || '',
+    prj.platform === 'claude' ? 'Claude' : 'Antigravity',
     prj.notes || '',
     prj.id || '',
     prj.accountId || '',

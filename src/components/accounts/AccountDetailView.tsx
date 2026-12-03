@@ -16,12 +16,13 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import {
-  generateId,
+  generateProjectId,
   type CloudProject,
   type ConnectedWebsite,
   type GoogleAccount,
   type OtherAsset,
   type ProjectItem,
+  type ProjectPlatform,
   type Subscription,
   type VaultData,
 } from '../../types/models';
@@ -42,7 +43,7 @@ interface AccountDetailViewProps {
   onNavigatePhones: () => void;
   onEditAccount: (account: GoogleAccount) => void;
   onSaveAccountNotes: (account: GoogleAccount, notes: string) => void;
-  onSaveProject: (project: ProjectItem) => void;
+  onSaveProject: (project: ProjectItem, previousId?: string) => void;
   onDeleteProject: (id: string) => void;
   onDeleteAccount: (account: GoogleAccount) => void;
   onCopy: (text: string, label: string) => void;
@@ -88,6 +89,7 @@ export function AccountDetailView({
   const [activeTab, setActiveTab] = useState<DetailTab>('meta');
   const [notesDraft, setNotesDraft] = useState(() => account.notes);
   const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectPlatform, setNewProjectPlatform] = useState<ProjectPlatform>('antigravity');
 
   const accountEmailLower = account.email.trim().toLowerCase();
   const linkedProjects = vault.projects.filter(
@@ -718,10 +720,11 @@ export function AccountDetailView({
                 const clean = newProjectName.trim();
                 if (!clean) return;
                 onSaveProject({
-                  id: generateId('prj'),
+                  id: generateProjectId(newProjectPlatform),
                   name: clean,
                   email: account.email,
                   accountId: account.id,
+                  platform: newProjectPlatform,
                   notes: '',
                   updatedAt: new Date().toISOString(),
                 });
@@ -736,6 +739,16 @@ export function AccountDetailView({
                 value={newProjectName}
                 onChange={(e) => setNewProjectName(e.target.value)}
               />
+              <select
+                className="form-select"
+                aria-label="Kategori Project"
+                style={{ width: 'auto', minWidth: 150, height: 36 }}
+                value={newProjectPlatform}
+                onChange={(e) => setNewProjectPlatform(e.target.value as ProjectPlatform)}
+              >
+                <option value="antigravity">Project Antigravity</option>
+                <option value="claude">Project Claude</option>
+              </select>
               <button
                 type="submit"
                 className="btn btn-sm btn-primary"
@@ -756,6 +769,11 @@ export function AccountDetailView({
                           {idx + 1}.
                         </span>
                         <span className="item-title">{prj.name}</span>
+                        <span
+                          className={`badge badge-${prj.platform === 'claude' ? 'warning' : 'info'}`}
+                        >
+                          {prj.platform === 'claude' ? 'Claude' : 'Antigravity'}
+                        </span>
                       </div>
                       {prj.notes && <div className="item-sub">{prj.notes}</div>}
                     </div>

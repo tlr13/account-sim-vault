@@ -142,6 +142,7 @@ export async function buildExcelWorkbook(vault: VaultData): Promise<WorkBook> {
     no: idx + 1,
     project: prj.name,
     email: prj.email || accountById.get(prj.accountId)?.email || '',
+    platform: prj.platform === 'claude' ? 'Claude' : 'Antigravity',
     catatan: prj.notes,
   }));
 
