@@ -200,25 +200,26 @@ export function buildSearchEntries(
       accountMap.get(soc.accountId) ??
       (soc.email.trim() ? accountByEmailLower.get(soc.email.trim().toLowerCase()) : undefined);
     const email = soc.email.trim() || owner?.email || '';
-    const displayTitle = soc.username
-      ? `${soc.platform} · ${soc.username}`
-      : soc.platform;
+    const platforms = soc.platforms?.length ? soc.platforms : [soc.platform || 'Sosmed'];
+    const platformsText = platforms.join(', ');
+    const displayTitle = soc.username || platformsText;
     entries.push({
       id: soc.id,
       category: 'social',
       title: displayTitle,
       subtitle: email || 'Belum ada email terpilih',
-      detailLine: [owner?.aliasLabel, soc.notes].filter(Boolean).join(' · '),
+      detailLine: [platforms.join(' · '), owner?.aliasLabel, soc.notes].filter(Boolean).join(' · '),
       ownerAccountId: owner?.id,
       ownerEmailText: email,
-      copyValue: email || soc.username || soc.platform,
+      copyValue: email || soc.username || platformsText,
       copyLabel: email ? 'Salin Email' : 'Salin Username',
       url: soc.profileUrl || undefined,
-      badgeText: soc.platform,
+      badgeText: platforms.length > 1 ? `${platforms.length} Sosmed` : platforms[0],
       badgeTone: 'success',
       keywords: [
-        soc.platform,
         soc.username,
+        platformsText,
+        ...platforms,
         email,
         'sosmed',
         'social media',

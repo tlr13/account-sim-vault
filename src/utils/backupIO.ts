@@ -149,8 +149,8 @@ export async function buildExcelWorkbook(vault: VaultData): Promise<WorkBook> {
 
   const socialRows = (vault.socialAccounts ?? []).map((soc, idx) => ({
     no: idx + 1,
-    platform: soc.platform,
     username: soc.username,
+    platform: soc.platforms?.length ? soc.platforms.join(', ') : soc.platform,
     email: soc.email || accountById.get(soc.accountId)?.email || '',
     url: soc.profileUrl,
     catatan: soc.notes,

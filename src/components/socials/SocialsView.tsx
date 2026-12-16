@@ -14,6 +14,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   SOCIAL_PLATFORMS,
   generateId,
+  parseSocialPlatforms,
   reorderById,
   type GoogleAccount,
   type SocialAccount,
@@ -32,17 +33,17 @@ interface SocialsViewProps {
 }
 
 const CUSTOM_EMAIL_SENTINEL = '__custom__';
-const CUSTOM_PLATFORM_SENTINEL = '__custom_platform__';
 
 const SOCIAL_PLATFORM_COLORS: Record<string, string> = {
   instagram: '#E1306C',
-  tiktok: '#111827',
   youtube: '#DC2626',
+  tiktok: '#111827',
+  'facebook page': '#1877F2',
+  facebook: '#2563EB',
+  threads: '#1F2937',
   'x / twitter': '#0F172A',
   twitter: '#0F172A',
   x: '#0F172A',
-  facebook: '#1877F2',
-  threads: '#1F2937',
   linkedin: '#0A66C2',
   discord: '#4F46E5',
   telegram: '#0284C7',
@@ -57,8 +58,26 @@ function getPlatformDotColor(platform: string): string {
   return SOCIAL_PLATFORM_COLORS[key] ?? '#0D9488';
 }
 
-function isKnownPlatform(platform: string): boolean {
-  return SOCIAL_PLATFORMS.some((p) => p.toLowerCase() === platform.trim().toLowerCase());
+function getSocialPlatforms(soc: SocialAccount): string[] {
+  const list = parseSocialPlatforms(soc.platforms, soc.platform);
+  return list.length > 0 ? list : ['Lainnya'];
+}
+
+function togglePlatformInList(list: string[], platform: string): string[] {
+  const target = platform.trim();
+  if (!target) return list;
+  const exists = list.some((p) => p.toLowerCase() === target.toLowerCase());
+  if (exists) {
+    return list.filter((p) => p.toLowerCase() !== target.toLowerCase());
+  }
+  return [...list, target];
+}
+
+function addPlatformToList(list: string[], platform: string): string[] {
+  const target = platform.trim();
+  if (!target) return list;
+  if (list.some((p) => p.toLowerCase() === target.toLowerCase())) return list;
+  return [...list, target];
 }
 
 export function SocialsView({
@@ -71,9 +90,9 @@ export function SocialsView({
   onOpenAccount,
   onCopy,
 }: SocialsViewProps) {
-  const [platformChoice, setPlatformChoice] = useState<string>(SOCIAL_PLATFORMS[0]);
-  const [customPlatform, setCustomPlatform] = useState('');
   const [usernameInput, setUsernameInput] = useState('');
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  const [customPlatformInput, setCustomPlatformInput] = useState('');
   const [selectedEmail, setSelectedEmail] = useState(
     () => vault.googleAccounts[0]?.email ?? CUSTOM_EMAIL_SENTINEL
   );
@@ -83,9 +102,9 @@ export function SocialsView({
   const [emailFilter, setEmailFilter] = useState('all');
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editPlatformChoice, setEditPlatformChoice] = useState<string>(SOCIAL_PLATFORMS[0]);
-  const [editCustomPlatform, setEditCustomPlatform] = useState('');
   const [editUsername, setEditUsername] = useState('');
+  const [editPlatforms, setEditPlatforms] = useState<string[]>([]);
+  const [editCustomPlatformInput, setEditCustomPlatformInput] = useState('');
   const [editEmailChoice, setEditEmailChoice] = useState('');
   const [editCustomEmail, setEditCustomEmail] = useState('');
   const [editProfileUrl, setEditProfileUrl] = useState('');
@@ -131,16 +150,56 @@ export function SocialsView({
     return soc.email.trim() || matched?.email || '';
   };
 
+  // Show built-in platforms + any custom platforms already used in the vault or currently selected
+  const availableQuickPlatforms = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const pushUnique = (p: string) => {
+      const clean = p.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(clean);
+    };
+    for (const p of SOCIAL_PLATFORMS) pushUnique(p);
+    for (const soc of socialAccounts) {
+      for (const p of getSocialPlatforms(soc)) pushUnique(p);
+    }
+    for (const p of selectedPlatforms) pushUnique(p);
+    return list;
+  }, [socialAccounts, selectedPlatforms]);
+
+  const availableEditPlatforms = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    const pushUnique = (p: string) => {
+      const clean = p.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(clean);
+    };
+    for (const p of SOCIAL_PLATFORMS) pushUnique(p);
+    for (const soc of socialAccounts) {
+      for (const p of getSocialPlatforms(soc)) pushUnique(p);
+    }
+    for (const p of editPlatforms) pushUnique(p);
+    return list;
+  }, [socialAccounts, editPlatforms]);
+
   const platformCounts = useMemo(() => {
     const map = new Map<string, { label: string; count: number }>();
     for (const soc of socialAccounts) {
-      const label = soc.platform.trim() || 'Lainnya';
-      const key = label.toLowerCase();
-      const existing = map.get(key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(key, { label, count: 1 });
+      for (const label of getSocialPlatforms(soc)) {
+        const key = label.toLowerCase();
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, { label, count: 1 });
+        }
       }
     }
     return Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
@@ -154,8 +213,9 @@ export function SocialsView({
 
   const platformScopedSocials = useMemo(() => {
     if (activePlatformFilter === 'all') return socialAccounts;
-    return socialAccounts.filter(
-      (soc) => soc.platform.trim().toLowerCase() === activePlatformFilter.toLowerCase()
+    const targetLower = activePlatformFilter.toLowerCase();
+    return socialAccounts.filter((soc) =>
+      getSocialPlatforms(soc).some((p) => p.toLowerCase() === targetLower)
     );
   }, [socialAccounts, activePlatformFilter]);
 
@@ -189,7 +249,15 @@ export function SocialsView({
       }
       if (!q) return true;
       const acc = resolveSocialAccount(soc);
-      return [soc.platform, soc.username, em, acc?.aliasLabel ?? '', soc.profileUrl, soc.notes]
+      const platforms = getSocialPlatforms(soc);
+      return [
+        soc.username,
+        platforms.join(' '),
+        em,
+        acc?.aliasLabel ?? '',
+        soc.profileUrl,
+        soc.notes,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -209,19 +277,40 @@ export function SocialsView({
       ? customEmail.trim()
       : resolvedSelectedEmail.trim();
 
-  const effectiveAddPlatform =
-    platformChoice === CUSTOM_PLATFORM_SENTINEL ? customPlatform.trim() : platformChoice.trim();
+  const handleAddCustomPlatformQuick = () => {
+    const clean = customPlatformInput.trim();
+    if (!clean) return;
+    setSelectedPlatforms((prev) => addPlatformToList(prev, clean));
+    setCustomPlatformInput('');
+  };
+
+  const handleAddCustomPlatformEdit = () => {
+    const clean = editCustomPlatformInput.trim();
+    if (!clean) return;
+    setEditPlatforms((prev) => addPlatformToList(prev, clean));
+    setEditCustomPlatformInput('');
+  };
+
+  const effectiveQuickPlatforms = customPlatformInput.trim()
+    ? addPlatformToList(selectedPlatforms, customPlatformInput.trim())
+    : selectedPlatforms;
+
+  const canSubmitQuickAdd =
+    effectiveQuickPlatforms.length > 0 &&
+    (usernameInput.trim() !== '' || effectiveAddEmail !== '');
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!effectiveAddPlatform) return;
+    if (!canSubmitQuickAdd) return;
 
+    const finalPlatforms = effectiveQuickPlatforms;
     const cleanEmail = effectiveAddEmail;
     const matched = cleanEmail ? accountByEmail.get(cleanEmail.toLowerCase()) : undefined;
 
     onSaveSocial({
       id: generateId('soc'),
-      platform: effectiveAddPlatform,
+      platform: finalPlatforms.join(', '),
+      platforms: finalPlatforms,
       username: usernameInput.trim(),
       email: matched?.email ?? cleanEmail,
       accountId: matched?.id ?? '',
@@ -231,9 +320,8 @@ export function SocialsView({
     });
 
     setUsernameInput('');
-    if (platformChoice === CUSTOM_PLATFORM_SENTINEL) {
-      setCustomPlatform('');
-    }
+    setSelectedPlatforms([]);
+    setCustomPlatformInput('');
     if (resolvedSelectedEmail === CUSTOM_EMAIL_SENTINEL) {
       setCustomEmail('');
     }
@@ -245,17 +333,9 @@ export function SocialsView({
       currentEmail && accountByEmail.has(currentEmail.toLowerCase())
     );
     setEditingId(soc.id);
-    if (isKnownPlatform(soc.platform)) {
-      const canonical = SOCIAL_PLATFORMS.find(
-        (p) => p.toLowerCase() === soc.platform.trim().toLowerCase()
-      )!;
-      setEditPlatformChoice(canonical);
-      setEditCustomPlatform('');
-    } else {
-      setEditPlatformChoice(CUSTOM_PLATFORM_SENTINEL);
-      setEditCustomPlatform(soc.platform);
-    }
     setEditUsername(soc.username);
+    setEditPlatforms(getSocialPlatforms(soc));
+    setEditCustomPlatformInput('');
     if (existsInAccounts) {
       setEditEmailChoice(accountByEmail.get(currentEmail.toLowerCase())!.email);
       setEditCustomEmail('');
@@ -273,7 +353,8 @@ export function SocialsView({
   const cancelEditing = () => {
     setEditingId(null);
     setEditUsername('');
-    setEditCustomPlatform('');
+    setEditPlatforms([]);
+    setEditCustomPlatformInput('');
     setEditEmailChoice('');
     setEditCustomEmail('');
     setEditProfileUrl('');
@@ -281,11 +362,10 @@ export function SocialsView({
   };
 
   const commitEditing = (soc: SocialAccount) => {
-    const finalPlatform =
-      editPlatformChoice === CUSTOM_PLATFORM_SENTINEL
-        ? editCustomPlatform.trim()
-        : editPlatformChoice.trim();
-    if (!finalPlatform) return;
+    const finalPlatforms = editCustomPlatformInput.trim()
+      ? addPlatformToList(editPlatforms, editCustomPlatformInput.trim())
+      : editPlatforms;
+    if (finalPlatforms.length === 0) return;
 
     const finalEmail =
       editEmailChoice === CUSTOM_EMAIL_SENTINEL
@@ -295,7 +375,8 @@ export function SocialsView({
 
     onSaveSocial({
       ...soc,
-      platform: finalPlatform,
+      platform: finalPlatforms.join(', '),
+      platforms: finalPlatforms,
       username: editUsername.trim(),
       email: matched?.email ?? finalEmail,
       accountId: matched?.id ?? '',
@@ -368,56 +449,25 @@ export function SocialsView({
         <div>
           <h1 className="page-title">Daftar Akun Sosmed ({socialAccounts.length})</h1>
           <p className="page-subtitle">
-            Catat setiap akun sosmed beserta email yang dipakai untuk login. Tarik baris ke atas
-            atau bawah untuk mengatur urutan — otomatis muncul di kartu akun terkait dan sinkron ke
-            tab <strong>Social_Accounts</strong> di Google Sheets.
+            Satu username/brand bisa langsung mencakup banyak platform (mis. <strong>imungclip</strong>{' '}
+            untuk Instagram, YouTube, TikTok, dan Facebook Page). Tarik baris ke atas/bawah untuk
+            ubah urutan — otomatis sinkron ke tab <strong>Social_Accounts</strong> di Google Sheets.
           </p>
         </div>
       </div>
 
-      {/* Quick Add Card */}
+      {/* Quick Add Card: Username + Email -> Multi-Select Platform Toggles -> Submit */}
       <form className="surface-card project-quick-add" onSubmit={handleQuickAdd}>
-        <div className="social-quick-add-grid">
-          <div className="form-field">
-            <label className="form-label" htmlFor="quick-social-platform">
-              Platform Sosmed
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <select
-                id="quick-social-platform"
-                className="form-select"
-                value={platformChoice}
-                onChange={(e) => setPlatformChoice(e.target.value)}
-              >
-                {SOCIAL_PLATFORMS.map((plat) => (
-                  <option key={plat} value={plat}>
-                    {plat}
-                  </option>
-                ))}
-                <option value={CUSTOM_PLATFORM_SENTINEL}>+ Platform lain...</option>
-              </select>
-              {platformChoice === CUSTOM_PLATFORM_SENTINEL && (
-                <input
-                  id="quick-social-custom-platform"
-                  type="text"
-                  className="form-input"
-                  placeholder="Nama platform (mis. Shopee, Bilibili...)"
-                  value={customPlatform}
-                  onChange={(e) => setCustomPlatform(e.target.value)}
-                />
-              )}
-            </div>
-          </div>
-
+        <div className="social-form-top-grid">
           <div className="form-field">
             <label className="form-label" htmlFor="quick-social-username">
-              Username / Nama Akun
+              Username / Nama Akun Sosmed
             </label>
             <input
               id="quick-social-username"
               type="text"
               className="form-input"
-              placeholder="Contoh: @namakamu, Channel Utama..."
+              placeholder="Contoh: imungclip, @quotecraft, Channel Utama..."
               value={usernameInput}
               onChange={(e) => setUsernameInput(e.target.value)}
             />
@@ -466,14 +516,84 @@ export function SocialsView({
               />
             )}
           </div>
+        </div>
 
-          <div className="project-quick-add-btn-wrap">
+        {/* Multi-select platform toggles */}
+        <div className="social-picker-block">
+          <div className="social-picker-header">
+            <span className="form-label" style={{ margin: 0 }}>
+              Pilih Platform Sosmed (bisa pilih lebih dari 1)
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              {effectiveQuickPlatforms.length > 0
+                ? `${effectiveQuickPlatforms.length} dipilih`
+                : 'Pilih minimal 1 platform'}
+            </span>
+          </div>
+
+          <div className="social-picker-wrap" role="group" aria-label="Pilih platform sosmed">
+            {availableQuickPlatforms.map((plat) => {
+              const isSelected = selectedPlatforms.some(
+                (p) => p.toLowerCase() === plat.toLowerCase()
+              );
+              return (
+                <button
+                  key={plat}
+                  type="button"
+                  aria-pressed={isSelected}
+                  className={`social-picker-pill${isSelected ? ' selected' : ''}`}
+                  onClick={() =>
+                    setSelectedPlatforms((prev) => togglePlatformInList(prev, plat))
+                  }
+                >
+                  {isSelected ? (
+                    <Check size={12} />
+                  ) : (
+                    <span
+                      className="social-platform-dot"
+                      style={{ background: getPlatformDotColor(plat) }}
+                    />
+                  )}
+                  <span>{plat}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="social-quick-footer">
+            <div className="social-custom-add-row">
+              <input
+                id="quick-social-custom-platform"
+                type="text"
+                className="form-input"
+                style={{ height: 34, fontSize: 12.5 }}
+                placeholder="+ Platform lain (mis. Shopee Video, SnackVideo)..."
+                value={customPlatformInput}
+                onChange={(e) => setCustomPlatformInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomPlatformQuick();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ height: 34, flexShrink: 0 }}
+                disabled={!customPlatformInput.trim()}
+                onClick={handleAddCustomPlatformQuick}
+              >
+                <Plus size={13} /> Tambah
+              </button>
+            </div>
+
             <button
               id="quick-social-submit"
               type="submit"
-              className="btn btn-primary"
-              disabled={!effectiveAddPlatform}
-              style={{ width: '100%', height: 38 }}
+              className="btn btn-primary social-submit-btn"
+              disabled={!canSubmitQuickAdd}
+              style={{ height: 38 }}
             >
               <Plus size={15} /> Tambah Sosmed
             </button>
@@ -554,7 +674,7 @@ export function SocialsView({
         </select>
       </div>
 
-      {/* Table: No | Sosmed | Email | Aksi */}
+      {/* Table: No | Username & Platform Sosmed | Email | Aksi */}
       {filteredSocials.length === 0 ? (
         <div className="empty-state">
           <AtSign size={28} color="var(--ink-muted)" />
@@ -563,9 +683,9 @@ export function SocialsView({
               ? 'Belum ada daftar akun sosmed'
               : 'Tidak ada akun sosmed yang cocok dengan filter'}
           </div>
-          <div style={{ fontSize: 13, color: 'var(--ink-muted)', maxWidth: 420 }}>
-            Pilih platform sosmed, isi username, lalu pilih email yang dipakai di atas — nanti
-            tampil rapi dan otomatis muncul di kartu akun Google terkait.
+          <div style={{ fontSize: 13, color: 'var(--ink-muted)', maxWidth: 440 }}>
+            Isi username (mis. <strong>imungclip</strong>), pilih email yang dipakai, lalu centang
+            semua platform sosmed yang dimiliki (Instagram, YouTube, TikTok, Facebook Page, dll.).
           </div>
         </div>
       ) : (
@@ -574,7 +694,7 @@ export function SocialsView({
             <thead>
               <tr>
                 <th style={{ width: 66, textAlign: 'center' }}>No</th>
-                <th>Sosmed</th>
+                <th>Username &amp; Sosmed</th>
                 <th>Email</th>
                 <th style={{ width: 110, textAlign: 'right' }}>Aksi</th>
               </tr>
@@ -583,6 +703,7 @@ export function SocialsView({
               {filteredSocials.map((soc, idx) => {
                 const email = resolveSocialEmail(soc);
                 const matchedAcc = resolveSocialAccount(soc);
+                const platforms = getSocialPlatforms(soc);
                 const isEditing = editingId === soc.id;
                 const isDragging = draggedId === soc.id;
                 const dropClass =
@@ -593,41 +714,19 @@ export function SocialsView({
                     : '';
 
                 if (isEditing) {
+                  const effectiveEditPlatforms = editCustomPlatformInput.trim()
+                    ? addPlatformToList(editPlatforms, editCustomPlatformInput.trim())
+                    : editPlatforms;
                   return (
                     <tr key={soc.id}>
                       <td style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>{idx + 1}</td>
                       <td colSpan={3}>
                         <div className="project-inline-edit">
                           <div className="project-inline-edit-fields">
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              <select
-                                className="form-select"
-                                aria-label="Platform Sosmed"
-                                value={editPlatformChoice}
-                                onChange={(e) => setEditPlatformChoice(e.target.value)}
-                              >
-                                {SOCIAL_PLATFORMS.map((plat) => (
-                                  <option key={plat} value={plat}>
-                                    {plat}
-                                  </option>
-                                ))}
-                                <option value={CUSTOM_PLATFORM_SENTINEL}>+ Platform lain...</option>
-                              </select>
-                              {editPlatformChoice === CUSTOM_PLATFORM_SENTINEL && (
-                                <input
-                                  type="text"
-                                  className="form-input"
-                                  placeholder="Nama platform..."
-                                  value={editCustomPlatform}
-                                  onChange={(e) => setEditCustomPlatform(e.target.value)}
-                                />
-                              )}
-                            </div>
-
                             <input
                               type="text"
                               className="form-input"
-                              placeholder="Username / nama akun (mis. @namakamu)..."
+                              placeholder="Username / nama brand (mis. imungclip)..."
                               value={editUsername}
                               onChange={(e) => setEditUsername(e.target.value)}
                               autoFocus
@@ -672,7 +771,7 @@ export function SocialsView({
                             <input
                               type="url"
                               className="form-input"
-                              placeholder="Link profil (opsional, https://...)"
+                              placeholder="Link profil / Linktree (opsional, https://...)"
                               value={editProfileUrl}
                               onChange={(e) => setEditProfileUrl(e.target.value)}
                             />
@@ -680,12 +779,69 @@ export function SocialsView({
                             <input
                               type="text"
                               className="form-input"
-                              style={{ gridColumn: '1 / -1' }}
                               placeholder="Catatan singkat (opsional)..."
                               value={editNotes}
                               onChange={(e) => setEditNotes(e.target.value)}
                             />
                           </div>
+
+                          {/* Multi-select platform toggles inside inline editor */}
+                          <div className="social-picker-block" style={{ marginTop: 2, paddingTop: 8 }}>
+                            <div className="social-picker-wrap">
+                              {availableEditPlatforms.map((plat) => {
+                                const isSelected = editPlatforms.some(
+                                  (p) => p.toLowerCase() === plat.toLowerCase()
+                                );
+                                return (
+                                  <button
+                                    key={plat}
+                                    type="button"
+                                    aria-pressed={isSelected}
+                                    className={`social-picker-pill${isSelected ? ' selected' : ''}`}
+                                    onClick={() =>
+                                      setEditPlatforms((prev) => togglePlatformInList(prev, plat))
+                                    }
+                                  >
+                                    {isSelected ? (
+                                      <Check size={12} />
+                                    ) : (
+                                      <span
+                                        className="social-platform-dot"
+                                        style={{ background: getPlatformDotColor(plat) }}
+                                      />
+                                    )}
+                                    <span>{plat}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="social-custom-add-row">
+                              <input
+                                type="text"
+                                className="form-input"
+                                style={{ height: 32, fontSize: 12.5 }}
+                                placeholder="+ Tambah platform lain..."
+                                value={editCustomPlatformInput}
+                                onChange={(e) => setEditCustomPlatformInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddCustomPlatformEdit();
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                style={{ height: 32 }}
+                                disabled={!editCustomPlatformInput.trim()}
+                                onClick={handleAddCustomPlatformEdit}
+                              >
+                                <Plus size={13} /> Tambah
+                              </button>
+                            </div>
+                          </div>
+
                           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                             <button type="button" className="btn btn-sm" onClick={cancelEditing}>
                               <X size={13} /> Batal
@@ -693,10 +849,7 @@ export function SocialsView({
                             <button
                               type="button"
                               className="btn btn-sm btn-primary"
-                              disabled={
-                                editPlatformChoice === CUSTOM_PLATFORM_SENTINEL &&
-                                !editCustomPlatform.trim()
-                              }
+                              disabled={effectiveEditPlatforms.length === 0}
                               onClick={() => commitEditing(soc)}
                             >
                               <Check size={13} /> Simpan
@@ -767,7 +920,7 @@ export function SocialsView({
                         <span
                           className="project-drag-handle"
                           title="Tarik ke atas/bawah untuk ubah urutan"
-                          aria-label={`Geser urutan ${soc.platform} ${soc.username}`}
+                          aria-label={`Geser urutan ${soc.username || platforms.join(', ')}`}
                           onTouchStart={() => handleTouchStartHandle(soc.id)}
                           onTouchMove={handleTouchMoveHandle}
                           onTouchEnd={handleTouchEndHandle}
@@ -779,37 +932,39 @@ export function SocialsView({
                       </div>
                     </td>
                     <td>
-                      <div className="social-identity-cell">
-                        <span className="social-platform-pill">
-                          <span
-                            className="social-platform-dot"
-                            style={{ background: getPlatformDotColor(soc.platform) }}
-                          />
-                          <span>{soc.platform}</span>
-                        </span>
-                        {soc.username && (
-                          <span style={{ fontWeight: 600, color: 'var(--ink-primary)' }}>
-                            {soc.username}
+                      <div className="social-row-main">
+                        <div className="social-row-title-line">
+                          <span style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            {soc.username || platforms[0]}
                           </span>
-                        )}
-                        {soc.profileUrl && (
-                          <a
-                            href={soc.profileUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-ghost btn-icon-sm"
-                            title="Buka profil sosmed"
-                            style={{ width: 24, height: 24 }}
-                          >
-                            <ExternalLink size={12} />
-                          </a>
+                          {soc.profileUrl && (
+                            <a
+                              href={soc.profileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-ghost btn-icon-sm"
+                              title="Buka profil sosmed"
+                              style={{ width: 22, height: 22 }}
+                            >
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
+                        <div className="social-identity-cell">
+                          {platforms.map((plat) => (
+                            <span key={plat} className="social-platform-pill">
+                              <span
+                                className="social-platform-dot"
+                                style={{ background: getPlatformDotColor(plat) }}
+                              />
+                              <span>{plat}</span>
+                            </span>
+                          ))}
+                        </div>
+                        {soc.notes && (
+                          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{soc.notes}</div>
                         )}
                       </div>
-                      {soc.notes && (
-                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
-                          {soc.notes}
-                        </div>
-                      )}
                     </td>
                     <td>
                       {email ? (
@@ -873,9 +1028,7 @@ export function SocialsView({
                         className="btn btn-ghost btn-icon-sm"
                         title="Hapus sosmed"
                         onClick={() => {
-                          const label = soc.username
-                            ? `${soc.platform} (${soc.username})`
-                            : soc.platform;
+                          const label = soc.username || platforms.join(', ');
                           if (window.confirm(`Hapus akun sosmed "${label}"?`)) {
                             onDeleteSocial(soc.id);
                           }

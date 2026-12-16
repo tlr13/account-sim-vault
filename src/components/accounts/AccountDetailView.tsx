@@ -98,7 +98,7 @@ export function AccountDetailView({
   const [notesDraft, setNotesDraft] = useState(() => account.notes);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPlatform, setNewProjectPlatform] = useState<ProjectPlatform>('antigravity');
-  const [newSocialPlatform, setNewSocialPlatform] = useState<string>(SOCIAL_PLATFORMS[0]);
+  const [newSocialPlatforms, setNewSocialPlatforms] = useState<string[]>([]);
   const [newSocialUsername, setNewSocialUsername] = useState('');
 
   const accountEmailLower = account.email.trim().toLowerCase();
@@ -837,13 +837,14 @@ export function AccountDetailView({
             </div>
 
             <form
-              style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!newSocialPlatform.trim()) return;
+                if (newSocialPlatforms.length === 0) return;
                 onSaveSocial({
                   id: generateId('soc'),
-                  platform: newSocialPlatform.trim(),
+                  platform: newSocialPlatforms.join(', '),
+                  platforms: newSocialPlatforms,
                   username: newSocialUsername.trim(),
                   email: account.email,
                   accountId: account.id,
@@ -852,65 +853,86 @@ export function AccountDetailView({
                   updatedAt: new Date().toISOString(),
                 });
                 setNewSocialUsername('');
+                setNewSocialPlatforms([]);
               }}
             >
-              <select
-                className="form-select"
-                aria-label="Platform Sosmed"
-                style={{ width: 'auto', minWidth: 140, height: 36 }}
-                value={newSocialPlatform}
-                onChange={(e) => setNewSocialPlatform(e.target.value)}
-              >
-                {SOCIAL_PLATFORMS.map((plat) => (
-                  <option key={plat} value={plat}>
-                    {plat}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                className="form-input"
-                style={{ flex: '1 1 180px', height: 36 }}
-                placeholder="Username / nama akun (mis. @namakamu)..."
-                value={newSocialUsername}
-                onChange={(e) => setNewSocialUsername(e.target.value)}
-              />
-              <button type="submit" className="btn btn-sm btn-primary" style={{ height: 36 }}>
-                <Plus size={14} /> Tambah Sosmed
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ flex: '1 1 200px', height: 36 }}
+                  placeholder="Username / nama brand (mis. imungclip)..."
+                  value={newSocialUsername}
+                  onChange={(e) => setNewSocialUsername(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-sm btn-primary"
+                  disabled={newSocialPlatforms.length === 0}
+                  style={{ height: 36 }}
+                >
+                  <Plus size={14} /> Tambah Sosmed
+                </button>
+              </div>
+              <div className="social-picker-wrap">
+                {SOCIAL_PLATFORMS.map((plat) => {
+                  const selected = newSocialPlatforms.includes(plat);
+                  return (
+                    <button
+                      key={plat}
+                      type="button"
+                      aria-pressed={selected}
+                      className={`social-picker-pill${selected ? ' selected' : ''}`}
+                      onClick={() =>
+                        setNewSocialPlatforms((prev) =>
+                          prev.includes(plat) ? prev.filter((p) => p !== plat) : [...prev, plat]
+                        )
+                      }
+                    >
+                      {selected && <Check size={12} />}
+                      <span>{plat}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </form>
 
             {linkedSocials.length > 0 ? (
               <div className="item-list">
-                {linkedSocials.map((soc, idx) => (
-                  <div key={soc.id} className="item-row" style={{ padding: '9px 12px' }}>
-                    <div className="item-main">
-                      <div className="item-title-line">
-                        <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                          {idx + 1}.
-                        </span>
-                        <span className="badge badge-success">{soc.platform}</span>
-                        {soc.username && <span className="item-title">{soc.username}</span>}
+                {linkedSocials.map((soc, idx) => {
+                  const plats = soc.platforms?.length ? soc.platforms : [soc.platform];
+                  return (
+                    <div key={soc.id} className="item-row" style={{ padding: '9px 12px' }}>
+                      <div className="item-main">
+                        <div className="item-title-line">
+                          <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                            {idx + 1}.
+                          </span>
+                          <span className="item-title">{soc.username || plats[0]}</span>
+                          {plats.map((plat) => (
+                            <span key={plat} className="badge badge-success">
+                              {plat}
+                            </span>
+                          ))}
+                        </div>
+                        {soc.notes && <div className="item-sub">{soc.notes}</div>}
                       </div>
-                      {soc.notes && <div className="item-sub">{soc.notes}</div>}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon-sm"
+                        title="Hapus sosmed"
+                        onClick={() => {
+                          const label = soc.username || plats.join(', ');
+                          if (window.confirm(`Hapus akun sosmed "${label}"?`)) {
+                            onDeleteSocial(soc.id);
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon-sm"
-                      title="Hapus sosmed"
-                      onClick={() => {
-                        const label = soc.username
-                          ? `${soc.platform} (${soc.username})`
-                          : soc.platform;
-                        if (window.confirm(`Hapus akun sosmed "${label}"?`)) {
-                          onDeleteSocial(soc.id);
-                        }
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>

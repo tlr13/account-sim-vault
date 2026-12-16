@@ -440,9 +440,13 @@ function readVault(ss) {
     .map((r) => {
       const emailStr = String(r.email || '').trim();
       const matchedId = accountIdByEmail[emailStr.toLowerCase()] || '';
+      const platformsList = parseList(r.platform);
       return {
         id: String(r.id || 'soc_row_' + r._rowIndex).trim(),
-        platform: String(r.platform || 'Lainnya').trim(),
+        platform: platformsList.length
+          ? platformsList.join(', ')
+          : String(r.platform || 'Lainnya').trim(),
+        platforms: platformsList,
         username: String(r.username || '').trim(),
         email: emailStr,
         accountId: String(r.account_id || matchedId || '').trim(),
@@ -566,7 +570,7 @@ function writeVault(ss, vault) {
 
   const socialRows = (vault.socialAccounts || []).map((soc, idx) => [
     idx + 1,
-    soc.platform || '',
+    soc.platforms && soc.platforms.length ? soc.platforms.join(', ') : soc.platform || '',
     soc.username || '',
     soc.email || emailByAccountId[soc.accountId] || '',
     soc.profileUrl || '',

@@ -83,11 +83,22 @@ describe('reorderProjectList & project platform helpers', () => {
     expect(syncProjectIdPlatform('prj_ag_12345', 'claude')).toBe('prj_claude_12345');
   });
 
-  it('normalizes and reorders social accounts cleanly', () => {
-    const s1 = normalizeSocialRecord({ id: 'soc_1', platform: 'Instagram', username: '@satu' });
+  it('normalizes multi-platform social accounts and reorders cleanly', () => {
+    const s1 = normalizeSocialRecord({
+      id: 'soc_1',
+      platform: 'Instagram, YouTube, TikTok, Facebook Page, X / Twitter',
+      username: 'imungclip',
+    });
     const s2 = normalizeSocialRecord({ id: 'soc_2', platform: 'TikTok', username: '@dua' });
-    expect(s1.platform).toBe('Instagram');
-    expect(s1.username).toBe('@satu');
+    expect(s1.platforms).toEqual([
+      'Instagram',
+      'YouTube',
+      'TikTok',
+      'Facebook Page',
+      'X / Twitter',
+    ]);
+    expect(s1.platform).toBe('Instagram, YouTube, TikTok, Facebook Page, X / Twitter');
+    expect(s1.username).toBe('imungclip');
     const reordered = reorderById([s1, s2], 'soc_2', 'soc_1', 'before');
     expect(reordered.map((s) => s.id)).toEqual(['soc_2', 'soc_1']);
   });

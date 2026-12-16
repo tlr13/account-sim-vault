@@ -606,7 +606,9 @@ export default function App() {
       navigateTab('projects');
     } else if (res.category === 'social') {
       const found = (vault.socialAccounts ?? []).find((s) => s.id === res.id);
-      setSocialPlatformFilter(found?.platform || 'all');
+      const singlePlat =
+        found?.platforms?.length === 1 ? found.platforms[0] : 'all';
+      setSocialPlatformFilter(singlePlat);
       navigateTab('socials');
     } else if (res.category === 'phone') {
       navigateTab('phones');
@@ -823,7 +825,10 @@ export default function App() {
           : [...list, social],
       };
     });
-    const label = social.username ? `${social.platform} (${social.username})` : social.platform;
+    const platCount = social.platforms?.length ?? 1;
+    const label = social.username
+      ? `"${social.username}" (${platCount > 1 ? `${platCount} platform` : social.platform})`
+      : social.platform;
     showToast(`Akun sosmed ${label} disimpan.`);
   };
 

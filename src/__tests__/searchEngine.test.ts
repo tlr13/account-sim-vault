@@ -77,11 +77,17 @@ describe('Global Reverse-Lookup Search Engine', () => {
     expect(claudeResults[0].copyValue).toBe('rafi.personal@gmail.com');
   });
 
-  it('finds social accounts by username or platform and returns the linked email', () => {
-    const results = searchVault(vault, '@rafi.dev');
-    expect(results.length).toBeGreaterThan(0);
-    expect(results[0].category).toBe('social');
-    expect(results[0].badgeText).toBe('TikTok');
-    expect(results[0].copyValue).toBe('rafi.clouddev@gmail.com');
+  it('finds multi-platform social accounts by username or any linked platform and returns the email', () => {
+    const byHandle = searchVault(vault, '@rafi.dev');
+    expect(byHandle.length).toBeGreaterThan(0);
+    expect(byHandle[0].category).toBe('social');
+    expect(byHandle[0].copyValue).toBe('rafi.clouddev@gmail.com');
+
+    const byPlatform = searchVault(vault, 'Facebook Page');
+    expect(byPlatform.length).toBeGreaterThan(0);
+    expect(byPlatform[0].category).toBe('social');
+    expect(byPlatform[0].title).toBe('raficlip');
+    expect(byPlatform[0].badgeText).toBe('4 Sosmed');
+    expect(byPlatform[0].copyValue).toBe('rafi.personal@gmail.com');
   });
 });

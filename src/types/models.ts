@@ -158,11 +158,12 @@ export interface ProjectItem {
 
 export const SOCIAL_PLATFORMS = [
   'Instagram',
-  'TikTok',
   'YouTube',
-  'X / Twitter',
+  'TikTok',
+  'Facebook Page',
   'Facebook',
   'Threads',
+  'X / Twitter',
   'LinkedIn',
   'Discord',
   'Telegram',
@@ -174,8 +175,9 @@ export const SOCIAL_PLATFORMS = [
 
 export interface SocialAccount {
   id: string;
-  platform: string; // e.g., Instagram, TikTok, YouTube, atau custom
-  username: string; // e.g., @namakamu atau nama channel/akun
+  platform: string; // gabungan teks untuk kompatibilitas Google Sheets, mis. "Instagram, YouTube, TikTok"
+  platforms: string[]; // daftar multi-platform untuk 1 username/brand, mis. ['Instagram', 'YouTube', 'TikTok', 'Facebook Page']
+  username: string; // e.g., imungclip atau @namakamu
   email: string;
   accountId: string; // '' jika email tidak/belum ada di daftar GoogleAccount
   profileUrl: string;
@@ -423,10 +425,31 @@ export function normalizeProjectRecord(raw: Partial<ProjectItem>): ProjectItem {
   };
 }
 
+export function parseSocialPlatforms(rawPlatforms?: string[], rawPlatformText?: string): string[] {
+  const source =
+    Array.isArray(rawPlatforms) && rawPlatforms.length > 0
+      ? rawPlatforms
+      : (rawPlatformText ?? '').split(/[,;|]+/);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of source) {
+    const clean = String(entry ?? '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+  }
+  return result;
+}
+
 export function normalizeSocialRecord(raw: Partial<SocialAccount>): SocialAccount {
+  const platforms = parseSocialPlatforms(raw.platforms, raw.platform);
+  const safePlatforms = platforms.length > 0 ? platforms : ['Lainnya'];
   return {
     id: raw.id || generateId('soc'),
-    platform: (raw.platform ?? '').trim() || 'Lainnya',
+    platform: safePlatforms.join(', '),
+    platforms: safePlatforms,
     username: (raw.username ?? '').trim(),
     email: (raw.email ?? '').trim(),
     accountId: raw.accountId ?? '',

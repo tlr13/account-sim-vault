@@ -512,22 +512,30 @@ export function AccountsView({
                               </span>
                             </button>
                           ))}
-                          {(socialsByAccountId.get(acc.id) ?? []).map((soc) => (
-                            <button
-                              key={soc.id}
-                              type="button"
-                              className="project-chip social-chip"
-                              title={`Buka di menu Akun Sosmed (${soc.platform})`}
-                              onClick={() => onOpenSocials(soc.platform)}
-                            >
-                              <AtSign size={11} />
-                              <span>
-                                {soc.username
-                                  ? `${soc.platform} · ${soc.username}`
-                                  : soc.platform}
-                              </span>
-                            </button>
-                          ))}
+                          {(socialsByAccountId.get(acc.id) ?? []).map((soc) => {
+                            const plats = soc.platforms?.length ? soc.platforms : [soc.platform];
+                            const platSummary =
+                              plats.length <= 2
+                                ? plats.join(', ')
+                                : `${plats.slice(0, 2).join(', ')} +${plats.length - 2}`;
+                            const chipText = soc.username
+                              ? `${soc.username} · ${platSummary}`
+                              : platSummary;
+                            return (
+                              <button
+                                key={soc.id}
+                                type="button"
+                                className="project-chip social-chip"
+                                title={`${soc.username || 'Sosmed'}: ${plats.join(', ')}`}
+                                onClick={() =>
+                                  onOpenSocials(plats.length === 1 ? plats[0] : 'all')
+                                }
+                              >
+                                <AtSign size={11} />
+                                <span>{chipText}</span>
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </td>
@@ -754,18 +762,27 @@ export function AccountsView({
                       </button>
                     </div>
                     <div className="card-projects-chips">
-                      {linkedSocials.map((soc) => (
-                        <button
-                          key={soc.id}
-                          type="button"
-                          className="project-chip social-chip"
-                          onClick={() => onOpenSocials(soc.platform)}
-                        >
-                          <span>
-                            {soc.username ? `${soc.platform} · ${soc.username}` : soc.platform}
-                          </span>
-                        </button>
-                      ))}
+                      {linkedSocials.map((soc) => {
+                        const plats = soc.platforms?.length ? soc.platforms : [soc.platform];
+                        const platSummary =
+                          plats.length <= 2
+                            ? plats.join(', ')
+                            : `${plats.slice(0, 2).join(', ')} +${plats.length - 2}`;
+                        const chipText = soc.username
+                          ? `${soc.username} · ${platSummary}`
+                          : platSummary;
+                        return (
+                          <button
+                            key={soc.id}
+                            type="button"
+                            className="project-chip social-chip"
+                            title={`${soc.username || 'Sosmed'}: ${plats.join(', ')}`}
+                            onClick={() => onOpenSocials(plats.length === 1 ? plats[0] : 'all')}
+                          >
+                            <span>{chipText}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
