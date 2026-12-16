@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  AtSign,
   Check,
   Cloud,
   Copy,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import {
+  SOCIAL_PLATFORMS,
+  generateId,
   generateProjectId,
   type CloudProject,
   type ConnectedWebsite,
@@ -23,6 +26,7 @@ import {
   type OtherAsset,
   type ProjectItem,
   type ProjectPlatform,
+  type SocialAccount,
   type Subscription,
   type VaultData,
 } from '../../types/models';
@@ -45,6 +49,8 @@ interface AccountDetailViewProps {
   onSaveAccountNotes: (account: GoogleAccount, notes: string) => void;
   onSaveProject: (project: ProjectItem, previousId?: string) => void;
   onDeleteProject: (id: string) => void;
+  onSaveSocial: (social: SocialAccount) => void;
+  onDeleteSocial: (id: string) => void;
   onDeleteAccount: (account: GoogleAccount) => void;
   onCopy: (text: string, label: string) => void;
   onAddItem: (
@@ -74,6 +80,8 @@ export function AccountDetailView({
   onSaveAccountNotes,
   onSaveProject,
   onDeleteProject,
+  onSaveSocial,
+  onDeleteSocial,
   onDeleteAccount,
   onCopy,
   onAddItem,
@@ -90,12 +98,19 @@ export function AccountDetailView({
   const [notesDraft, setNotesDraft] = useState(() => account.notes);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectPlatform, setNewProjectPlatform] = useState<ProjectPlatform>('antigravity');
+  const [newSocialPlatform, setNewSocialPlatform] = useState<string>(SOCIAL_PLATFORMS[0]);
+  const [newSocialUsername, setNewSocialUsername] = useState('');
 
   const accountEmailLower = account.email.trim().toLowerCase();
   const linkedProjects = vault.projects.filter(
     (p) =>
       p.accountId === account.id ||
       (accountEmailLower !== '' && p.email.trim().toLowerCase() === accountEmailLower)
+  );
+  const linkedSocials = (vault.socialAccounts ?? []).filter(
+    (s) =>
+      s.accountId === account.id ||
+      (accountEmailLower !== '' && s.email.trim().toLowerCase() === accountEmailLower)
   );
   const clouds = vault.cloudProjects.filter((c) => c.accountId === account.id);
   const websites = vault.connectedWebsites.filter((w) => w.accountId === account.id);
@@ -796,6 +811,111 @@ export function AccountDetailView({
               <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
                 Belum ada project yang ditautkan ke email ini. Tambah dari kotak di atas atau dari
                 menu <strong>Project</strong>.
+              </div>
+            )}
+          </div>
+
+          <hr style={{ border: 'none', borderTop: '1px solid var(--border-hairline)', margin: 0 }} />
+
+          {/* Daftar Akun Sosmed yang Memakai Email Ini */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <span
+                className="form-label"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, margin: 0 }}
+              >
+                <AtSign size={14} /> Akun Sosmed di Email Ini ({linkedSocials.length})
+              </span>
+            </div>
+
+            <form
+              style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newSocialPlatform.trim()) return;
+                onSaveSocial({
+                  id: generateId('soc'),
+                  platform: newSocialPlatform.trim(),
+                  username: newSocialUsername.trim(),
+                  email: account.email,
+                  accountId: account.id,
+                  profileUrl: '',
+                  notes: '',
+                  updatedAt: new Date().toISOString(),
+                });
+                setNewSocialUsername('');
+              }}
+            >
+              <select
+                className="form-select"
+                aria-label="Platform Sosmed"
+                style={{ width: 'auto', minWidth: 140, height: 36 }}
+                value={newSocialPlatform}
+                onChange={(e) => setNewSocialPlatform(e.target.value)}
+              >
+                {SOCIAL_PLATFORMS.map((plat) => (
+                  <option key={plat} value={plat}>
+                    {plat}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                className="form-input"
+                style={{ flex: '1 1 180px', height: 36 }}
+                placeholder="Username / nama akun (mis. @namakamu)..."
+                value={newSocialUsername}
+                onChange={(e) => setNewSocialUsername(e.target.value)}
+              />
+              <button type="submit" className="btn btn-sm btn-primary" style={{ height: 36 }}>
+                <Plus size={14} /> Tambah Sosmed
+              </button>
+            </form>
+
+            {linkedSocials.length > 0 ? (
+              <div className="item-list">
+                {linkedSocials.map((soc, idx) => (
+                  <div key={soc.id} className="item-row" style={{ padding: '9px 12px' }}>
+                    <div className="item-main">
+                      <div className="item-title-line">
+                        <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                          {idx + 1}.
+                        </span>
+                        <span className="badge badge-success">{soc.platform}</span>
+                        {soc.username && <span className="item-title">{soc.username}</span>}
+                      </div>
+                      {soc.notes && <div className="item-sub">{soc.notes}</div>}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon-sm"
+                      title="Hapus sosmed"
+                      onClick={() => {
+                        const label = soc.username
+                          ? `${soc.platform} (${soc.username})`
+                          : soc.platform;
+                        if (window.confirm(`Hapus akun sosmed "${label}"?`)) {
+                          onDeleteSocial(soc.id);
+                        }
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                Belum ada akun sosmed yang ditautkan ke email ini. Tambah dari kotak di atas atau
+                dari menu <strong>Akun Sosmed</strong>.
               </div>
             )}
           </div>

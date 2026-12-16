@@ -364,5 +364,37 @@ export function buildSampleVault(referenceDate: Date = new Date()): VaultData {
         updatedAt: nowIso,
       },
     ],
+    socialAccounts: [
+      {
+        id: 'soc_sample_ig',
+        platform: 'Instagram',
+        username: '@rafi.utama',
+        email: 'rafi.personal@gmail.com',
+        accountId: 'acc_personal_main',
+        profileUrl: 'https://instagram.com/rafi.utama',
+        notes: 'Akun IG utama pribadi',
+        updatedAt: nowIso,
+      },
+      {
+        id: 'soc_sample_tt',
+        platform: 'TikTok',
+        username: '@rafi.dev',
+        email: 'rafi.clouddev@gmail.com',
+        accountId: 'acc_dev_cloud',
+        profileUrl: '',
+        notes: 'Konten coding & demo web',
+        updatedAt: nowIso,
+      },
+      {
+        id: 'soc_sample_yt',
+        platform: 'YouTube',
+        username: 'Rafi Workspace',
+        email: 'rafi.personal@gmail.com',
+        accountId: 'acc_personal_main',
+        profileUrl: '',
+        notes: '',
+        updatedAt: nowIso,
+      },
+    ],
   };
 }

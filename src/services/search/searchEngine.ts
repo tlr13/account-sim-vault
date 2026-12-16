@@ -195,6 +195,42 @@ export function buildSearchEntries(
     });
   }
 
+  for (const soc of vault.socialAccounts ?? []) {
+    const owner =
+      accountMap.get(soc.accountId) ??
+      (soc.email.trim() ? accountByEmailLower.get(soc.email.trim().toLowerCase()) : undefined);
+    const email = soc.email.trim() || owner?.email || '';
+    const displayTitle = soc.username
+      ? `${soc.platform} · ${soc.username}`
+      : soc.platform;
+    entries.push({
+      id: soc.id,
+      category: 'social',
+      title: displayTitle,
+      subtitle: email || 'Belum ada email terpilih',
+      detailLine: [owner?.aliasLabel, soc.notes].filter(Boolean).join(' · '),
+      ownerAccountId: owner?.id,
+      ownerEmailText: email,
+      copyValue: email || soc.username || soc.platform,
+      copyLabel: email ? 'Salin Email' : 'Salin Username',
+      url: soc.profileUrl || undefined,
+      badgeText: soc.platform,
+      badgeTone: 'success',
+      keywords: [
+        soc.platform,
+        soc.username,
+        email,
+        'sosmed',
+        'social media',
+        owner?.aliasLabel ?? '',
+        soc.notes,
+      ].join(' '),
+      tagsText: '',
+      customFieldsText: '',
+      notes: soc.notes,
+    });
+  }
+
   for (const cloud of vault.cloudProjects) {
     const owner = accountMap.get(cloud.accountId);
     entries.push({

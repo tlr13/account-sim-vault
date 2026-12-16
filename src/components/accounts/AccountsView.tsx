@@ -1,4 +1,5 @@
 import {
+  AtSign,
   Check,
   CheckCircle2,
   Copy,
@@ -20,6 +21,7 @@ import {
   type GoogleAccount,
   type ProjectItem,
   type ProjectPlatform,
+  type SocialAccount,
   type VaultData,
   type ViewMode,
 } from '../../types/models';
@@ -30,6 +32,7 @@ interface AccountsViewProps {
   privacyMask: boolean;
   onOpenAccount: (accountId: string) => void;
   onOpenProjects: (tab?: ProjectPlatform) => void;
+  onOpenSocials: (platform?: string) => void;
   onAddAccount: () => void;
   onEditAccount: (account: GoogleAccount) => void;
   onSaveAccountNotes: (account: GoogleAccount, notes: string) => void;
@@ -45,6 +48,7 @@ export function AccountsView({
   privacyMask,
   onOpenAccount,
   onOpenProjects,
+  onOpenSocials,
   onAddAccount,
   onEditAccount,
   onSaveAccountNotes,
@@ -80,6 +84,23 @@ export function AccountsView({
     }
     return map;
   }, [vault.googleAccounts, vault.projects]);
+
+  const socialsByAccountId = useMemo(() => {
+    const map = new Map<string, SocialAccount[]>();
+    const list = vault.socialAccounts ?? [];
+    for (const acc of vault.googleAccounts) {
+      const emailLower = acc.email.trim().toLowerCase();
+      const matched = list.filter(
+        (s) =>
+          s.accountId === acc.id ||
+          (emailLower !== '' && s.email.trim().toLowerCase() === emailLower)
+      );
+      if (matched.length > 0) {
+        map.set(acc.id, matched);
+      }
+    }
+    return map;
+  }, [vault.googleAccounts, vault.socialAccounts]);
 
   const counts = useMemo(() => {
     const map = {
@@ -119,6 +140,7 @@ export function AccountsView({
       }
       if (!q) return true;
       const linkedProjects = projectsByAccountId.get(acc.id) ?? [];
+      const linkedSocials = socialsByAccountId.get(acc.id) ?? [];
       return [
         acc.email,
         acc.aliasLabel,
@@ -132,12 +154,13 @@ export function AccountsView({
         acc.tags.join(' '),
         acc.notes,
         linkedProjects.map((p) => p.name).join(' '),
+        linkedSocials.map((s) => `${s.platform} ${s.username}`).join(' '),
       ]
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
-  }, [vault.googleAccounts, projectsByAccountId, statusFilter, localFilter]);
+  }, [vault.googleAccounts, projectsByAccountId, socialsByAccountId, statusFilter, localFilter]);
 
   const startEditingNotes = (acc: GoogleAccount) => {
     setEditingNotesId(acc.id);
@@ -468,7 +491,8 @@ export function AccountsView({
                           </button>
                         </div>
                       )}
-                      {(projectsByAccountId.get(acc.id)?.length ?? 0) > 0 && (
+                      {((projectsByAccountId.get(acc.id)?.length ?? 0) > 0 ||
+                        (socialsByAccountId.get(acc.id)?.length ?? 0) > 0) && (
                         <div className="card-projects-chips" style={{ marginTop: 6 }}>
                           {(projectsByAccountId.get(acc.id) ?? []).map((prj) => (
                             <button
@@ -485,6 +509,22 @@ export function AccountsView({
                               <FolderKanban size={11} />
                               <span>
                                 {prj.platform === 'claude' ? `Claude · ${prj.name}` : prj.name}
+                              </span>
+                            </button>
+                          ))}
+                          {(socialsByAccountId.get(acc.id) ?? []).map((soc) => (
+                            <button
+                              key={soc.id}
+                              type="button"
+                              className="project-chip social-chip"
+                              title={`Buka di menu Akun Sosmed (${soc.platform})`}
+                              onClick={() => onOpenSocials(soc.platform)}
+                            >
+                              <AtSign size={11} />
+                              <span>
+                                {soc.username
+                                  ? `${soc.platform} · ${soc.username}`
+                                  : soc.platform}
                               </span>
                             </button>
                           ))}
@@ -526,6 +566,7 @@ export function AccountsView({
             const linkedPhone = phoneById.get(acc.linkedPhoneId);
             const phoneHealth = linkedPhone ? getSimHealth(linkedPhone) : null;
             const linkedProjects = projectsByAccountId.get(acc.id) ?? [];
+            const linkedSocials = socialsByAccountId.get(acc.id) ?? [];
             const isEditingCardNotes = editingNotesId === acc.id;
 
             return (
@@ -683,6 +724,45 @@ export function AccountsView({
                         >
                           <span>
                             {prj.platform === 'claude' ? `Claude · ${prj.name}` : prj.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Daftar Akun Sosmed Otomatis yang Memakai Email Ini */}
+                {linkedSocials.length > 0 && (
+                  <div
+                    className="card-projects-section"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="card-notes-header">
+                      <span
+                        className="sim-date-label"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                      >
+                        <AtSign size={12} /> Sosmed ({linkedSocials.length})
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ height: 24, padding: '0 7px', fontSize: 11.5 }}
+                        onClick={() => onOpenSocials('all')}
+                      >
+                        Kelola
+                      </button>
+                    </div>
+                    <div className="card-projects-chips">
+                      {linkedSocials.map((soc) => (
+                        <button
+                          key={soc.id}
+                          type="button"
+                          className="project-chip social-chip"
+                          onClick={() => onOpenSocials(soc.platform)}
+                        >
+                          <span>
+                            {soc.username ? `${soc.platform} · ${soc.username}` : soc.platform}
                           </span>
                         </button>
                       ))}

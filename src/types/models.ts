@@ -156,12 +156,40 @@ export interface ProjectItem {
   updatedAt: string;
 }
 
+export const SOCIAL_PLATFORMS = [
+  'Instagram',
+  'TikTok',
+  'YouTube',
+  'X / Twitter',
+  'Facebook',
+  'Threads',
+  'LinkedIn',
+  'Discord',
+  'Telegram',
+  'GitHub',
+  'Pinterest',
+  'Reddit',
+  'Twitch',
+] as const;
+
+export interface SocialAccount {
+  id: string;
+  platform: string; // e.g., Instagram, TikTok, YouTube, atau custom
+  username: string; // e.g., @namakamu atau nama channel/akun
+  email: string;
+  accountId: string; // '' jika email tidak/belum ada di daftar GoogleAccount
+  profileUrl: string;
+  notes: string;
+  updatedAt: string;
+}
+
 export interface VaultData {
   version: number;
   exportedAt?: string;
   phoneNumbers: PhoneNumber[];
   googleAccounts: GoogleAccount[];
   projects: ProjectItem[];
+  socialAccounts: SocialAccount[];
   cloudProjects: CloudProject[];
   connectedWebsites: ConnectedWebsite[];
   subscriptions: Subscription[];
@@ -208,6 +236,7 @@ export type SearchCategory =
   | 'all'
   | 'account'
   | 'project'
+  | 'social'
   | 'phone'
   | 'cloud'
   | 'website'
@@ -230,7 +259,14 @@ export interface GlobalSearchResult {
   score: number;
 }
 
-export type ActiveTab = 'dashboard' | 'accounts' | 'projects' | 'phones' | 'items' | 'settings';
+export type ActiveTab =
+  | 'dashboard'
+  | 'accounts'
+  | 'projects'
+  | 'socials'
+  | 'phones'
+  | 'items'
+  | 'settings';
 export type ItemsSubTab = 'cloud' | 'websites' | 'subscriptions' | 'other';
 export type ViewMode = 'table' | 'cards';
 
@@ -327,6 +363,7 @@ export function createEmptyVault(): VaultData {
     phoneNumbers: [],
     googleAccounts: [],
     projects: [],
+    socialAccounts: [],
     cloudProjects: [],
     connectedWebsites: [],
     subscriptions: [],
@@ -386,28 +423,50 @@ export function normalizeProjectRecord(raw: Partial<ProjectItem>): ProjectItem {
   };
 }
 
+export function normalizeSocialRecord(raw: Partial<SocialAccount>): SocialAccount {
+  return {
+    id: raw.id || generateId('soc'),
+    platform: (raw.platform ?? '').trim() || 'Lainnya',
+    username: (raw.username ?? '').trim(),
+    email: (raw.email ?? '').trim(),
+    accountId: raw.accountId ?? '',
+    profileUrl: (raw.profileUrl ?? '').trim(),
+    notes: raw.notes ?? '',
+    updatedAt: raw.updatedAt ?? new Date().toISOString(),
+  };
+}
+
+export function reorderById<T extends { id: string }>(
+  items: T[],
+  sourceId: string,
+  targetId: string,
+  position: 'before' | 'after'
+): T[] {
+  if (!sourceId || !targetId || sourceId === targetId) return items;
+  const sourceIndex = items.findIndex((p) => p.id === sourceId);
+  if (sourceIndex === -1) return items;
+  if (!items.some((p) => p.id === targetId)) return items;
+
+  const moved = items[sourceIndex];
+  const remaining = items.filter((p) => p.id !== sourceId);
+  const targetIndex = remaining.findIndex((p) => p.id === targetId);
+  if (targetIndex === -1) return items;
+
+  const insertIndex = position === 'before' ? targetIndex : targetIndex + 1;
+  const next = [...remaining];
+  next.splice(insertIndex, 0, moved);
+
+  const unchanged = next.every((item, i) => item.id === items[i].id);
+  return unchanged ? items : next;
+}
+
 export function reorderProjectList(
   projects: ProjectItem[],
   sourceId: string,
   targetId: string,
   position: 'before' | 'after'
 ): ProjectItem[] {
-  if (!sourceId || !targetId || sourceId === targetId) return projects;
-  const sourceIndex = projects.findIndex((p) => p.id === sourceId);
-  if (sourceIndex === -1) return projects;
-  if (!projects.some((p) => p.id === targetId)) return projects;
-
-  const moved = projects[sourceIndex];
-  const remaining = projects.filter((p) => p.id !== sourceId);
-  const targetIndex = remaining.findIndex((p) => p.id === targetId);
-  if (targetIndex === -1) return projects;
-
-  const insertIndex = position === 'before' ? targetIndex : targetIndex + 1;
-  const next = [...remaining];
-  next.splice(insertIndex, 0, moved);
-
-  const unchanged = next.every((item, i) => item.id === projects[i].id);
-  return unchanged ? projects : next;
+  return reorderById(projects, sourceId, targetId, position);
 }
 
 export function normalizeAccountRecord(raw: Partial<GoogleAccount>): GoogleAccount {

@@ -72,6 +72,17 @@ const SHEET_SCHEMAS = {
     'account_id',
     'updated_at',
   ],
+  Social_Accounts: [
+    'no',
+    'platform',
+    'username',
+    'email',
+    'url',
+    'notes',
+    'id',
+    'account_id',
+    'updated_at',
+  ],
   Cloud_Projects: [
     'id',
     'account_id',
@@ -424,12 +435,30 @@ function readVault(ss) {
       updatedAt: String(r.updated_at || nowIso),
     }));
 
+  const socialAccounts = readTableObjects(ss, 'Social_Accounts')
+    .filter((r) => String(r.platform || r.username || '').trim() !== '')
+    .map((r) => {
+      const emailStr = String(r.email || '').trim();
+      const matchedId = accountIdByEmail[emailStr.toLowerCase()] || '';
+      return {
+        id: String(r.id || 'soc_row_' + r._rowIndex).trim(),
+        platform: String(r.platform || 'Lainnya').trim(),
+        username: String(r.username || '').trim(),
+        email: emailStr,
+        accountId: String(r.account_id || matchedId || '').trim(),
+        profileUrl: String(r.url || r.profile_url || '').trim(),
+        notes: String(r.notes || '').trim(),
+        updatedAt: String(r.updated_at || nowIso),
+      };
+    });
+
   return {
     version: 1,
     exportedAt: nowIso,
     phoneNumbers: phoneNumbers,
     googleAccounts: googleAccounts,
     projects: projects,
+    socialAccounts: socialAccounts,
     cloudProjects: cloudProjects,
     connectedWebsites: connectedWebsites,
     subscriptions: subscriptions,
@@ -534,6 +563,19 @@ function writeVault(ss, vault) {
     prj.updatedAt || nowIso,
   ]);
   writeTableRows(ss, 'Projects', projectRows, []);
+
+  const socialRows = (vault.socialAccounts || []).map((soc, idx) => [
+    idx + 1,
+    soc.platform || '',
+    soc.username || '',
+    soc.email || emailByAccountId[soc.accountId] || '',
+    soc.profileUrl || '',
+    soc.notes || '',
+    soc.id || '',
+    soc.accountId || '',
+    soc.updatedAt || nowIso,
+  ]);
+  writeTableRows(ss, 'Social_Accounts', socialRows, ['username']);
 
   const cloudRows = (vault.cloudProjects || []).map((c) => [
     c.id || '',

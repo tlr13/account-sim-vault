@@ -207,6 +207,7 @@ export async function pullVaultFromSupabase(config: SupabaseSyncConfig): Promise
     phoneNumbers,
     googleAccounts,
     projects: [],
+    socialAccounts: [],
     cloudProjects,
     connectedWebsites,
     subscriptions,

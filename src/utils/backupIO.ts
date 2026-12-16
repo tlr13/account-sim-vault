@@ -6,6 +6,7 @@ import {
   generateId,
   normalizeAccountRecord,
   normalizeProjectRecord,
+  normalizeSocialRecord,
   type AccountStatus,
   type CustomField,
   type GoogleAccount,
@@ -146,9 +147,19 @@ export async function buildExcelWorkbook(vault: VaultData): Promise<WorkBook> {
     catatan: prj.notes,
   }));
 
+  const socialRows = (vault.socialAccounts ?? []).map((soc, idx) => ({
+    no: idx + 1,
+    platform: soc.platform,
+    username: soc.username,
+    email: soc.email || accountById.get(soc.accountId)?.email || '',
+    url: soc.profileUrl,
+    catatan: soc.notes,
+  }));
+
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(accountsRows), 'Google_Accounts');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(phoneRows), 'Phone_Numbers');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(projectRows), 'Projects');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(socialRows), 'Social_Accounts');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cloudRows), 'Cloud_Projects');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(webRows), 'Connected_Websites');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(subRows), 'Subscriptions');
@@ -201,6 +212,7 @@ export function parseVaultFromJson(rawJson: string): VaultData {
     !Array.isArray(obj.googleAccounts) &&
     !Array.isArray(obj.phoneNumbers) &&
     !Array.isArray(obj.projects) &&
+    !Array.isArray(obj.socialAccounts) &&
     !Array.isArray(obj.cloudProjects) &&
     !Array.isArray(obj.connectedWebsites) &&
     !Array.isArray(obj.subscriptions) &&
@@ -219,6 +231,11 @@ export function parseVaultFromJson(rawJson: string): VaultData {
     projects: Array.isArray(obj.projects)
       ? obj.projects.map((p) => normalizeProjectRecord(p)).filter((p) => p.name !== '')
       : base.projects,
+    socialAccounts: Array.isArray(obj.socialAccounts)
+      ? obj.socialAccounts
+          .map((s) => normalizeSocialRecord(s))
+          .filter((s) => s.platform !== '' || s.username !== '')
+      : base.socialAccounts,
     cloudProjects: Array.isArray(obj.cloudProjects) ? obj.cloudProjects : base.cloudProjects,
     connectedWebsites: Array.isArray(obj.connectedWebsites)
       ? obj.connectedWebsites

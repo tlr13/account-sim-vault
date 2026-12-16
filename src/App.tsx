@@ -1,5 +1,6 @@
 import type { User } from '@supabase/supabase-js';
 import {
+  AtSign,
   Eye,
   EyeOff,
   FolderKanban,
@@ -35,6 +36,7 @@ import { PhonesView } from './components/phones/PhonesView';
 import { ProjectsView } from './components/projects/ProjectsView';
 import { GlobalSearchModal } from './components/search/GlobalSearchModal';
 import { SettingsView } from './components/settings/SettingsView';
+import { SocialsView } from './components/socials/SocialsView';
 import { buildSampleVault } from './data/sampleData';
 import {
   pullVaultFromGitHub,
@@ -74,6 +76,7 @@ import {
   type PhoneNumber,
   type ProjectItem,
   type ProjectPlatform,
+  type SocialAccount,
   type Subscription,
   type SyncSettings,
   type VaultData,
@@ -139,6 +142,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [itemsSubTab, setItemsSubTab] = useState<ItemsSubTab>('cloud');
   const [projectsSubTab, setProjectsSubTab] = useState<ProjectPlatform>('antigravity');
+  const [socialPlatformFilter, setSocialPlatformFilter] = useState<string>('all');
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -296,12 +300,20 @@ export default function App() {
         if (settings.mode === 'gsheets') {
           const res = await pullVaultFromGoogleSheets(settings.gsheets);
           let preservedLocalProjects = false;
+          let preservedLocalSocials = false;
           setVault((prev) => {
-            const nextVault = res.hasProjectsField
-              ? res.vault
-              : { ...res.vault, projects: prev.projects ?? [] };
+            const nextVault = {
+              ...res.vault,
+              projects: res.hasProjectsField ? res.vault.projects : (prev.projects ?? []),
+              socialAccounts: res.hasSocialAccountsField
+                ? res.vault.socialAccounts
+                : (prev.socialAccounts ?? []),
+            };
             if (!res.hasProjectsField && (prev.projects ?? []).length > 0) {
               preservedLocalProjects = true;
+            }
+            if (!res.hasSocialAccountsField && (prev.socialAccounts ?? []).length > 0) {
+              preservedLocalSocials = true;
             }
             saveLocalVault(nextVault);
             return nextVault;
@@ -311,9 +323,15 @@ export default function App() {
           setLastSyncText(
             `Auto-sync Google Sheets · ${new Date().toLocaleTimeString('id-ID')}`
           );
-          if (preservedLocalProjects) {
+          if (preservedLocalProjects || preservedLocalSocials) {
+            const itemsLabel = [
+              preservedLocalProjects ? 'Project' : '',
+              preservedLocalSocials ? 'Akun Sosmed' : '',
+            ]
+              .filter(Boolean)
+              .join(' & ');
             showToast(
-              'List Project lokal diamankan. Update Code.gs (New version) agar tab Projects ikut sinkron ke Sheets.'
+              `Data ${itemsLabel} lokal diamankan. Update Code.gs (New version) agar ikut sinkron ke Google Sheets.`
             );
           } else if (!silent) {
             showToast(
@@ -586,6 +604,10 @@ export default function App() {
       const found = (vault.projects ?? []).find((p) => p.id === res.id);
       if (found) setProjectsSubTab(found.platform === 'claude' ? 'claude' : 'antigravity');
       navigateTab('projects');
+    } else if (res.category === 'social') {
+      const found = (vault.socialAccounts ?? []).find((s) => s.id === res.id);
+      setSocialPlatformFilter(found?.platform || 'all');
+      navigateTab('socials');
     } else if (res.category === 'phone') {
       navigateTab('phones');
     } else if (res.ownerAccount) {
@@ -790,6 +812,37 @@ export default function App() {
     showToast('Urutan project diperbarui.');
   };
 
+  const saveSocial = (social: SocialAccount) => {
+    commitVault((prev) => {
+      const list = prev.socialAccounts ?? [];
+      const exists = list.some((s) => s.id === social.id);
+      return {
+        ...prev,
+        socialAccounts: exists
+          ? list.map((s) => (s.id === social.id ? social : s))
+          : [...list, social],
+      };
+    });
+    const label = social.username ? `${social.platform} (${social.username})` : social.platform;
+    showToast(`Akun sosmed ${label} disimpan.`);
+  };
+
+  const deleteSocial = (id: string) => {
+    commitVault((prev) => ({
+      ...prev,
+      socialAccounts: (prev.socialAccounts ?? []).filter((s) => s.id !== id),
+    }));
+    showToast('Akun sosmed dihapus.');
+  };
+
+  const reorderSocials = (nextSocials: SocialAccount[]) => {
+    commitVault((prev) => ({
+      ...prev,
+      socialAccounts: nextSocials,
+    }));
+    showToast('Urutan akun sosmed diperbarui.');
+  };
+
   const syncModeLabel =
     settings.mode === 'gsheets'
       ? settings.gsheets.scriptUrl
@@ -849,6 +902,17 @@ export default function App() {
             <FolderKanban size={17} />
             <span>Project</span>
             <span className="nav-badge">{(vault.projects ?? []).length}</span>
+          </button>
+
+          <button
+            id="nav-socials"
+            type="button"
+            className={`nav-item${activeTab === 'socials' ? ' active' : ''}`}
+            onClick={() => navigateTab('socials')}
+          >
+            <AtSign size={17} />
+            <span>Akun Sosmed</span>
+            <span className="nav-badge">{(vault.socialAccounts ?? []).length}</span>
           </button>
 
           <button
@@ -1024,6 +1088,8 @@ export default function App() {
                 }}
                 onSaveProject={saveProject}
                 onDeleteProject={deleteProject}
+                onSaveSocial={saveSocial}
+                onDeleteSocial={deleteSocial}
                 onDeleteAccount={deleteAccount}
                 onCopy={handleCopy}
                 onAddItem={(kind, accountId) => handleQuickAdd(kind, accountId)}
@@ -1065,6 +1131,10 @@ export default function App() {
                   if (tab) setProjectsSubTab(tab);
                   navigateTab('projects');
                 }}
+                onOpenSocials={(platform) => {
+                  setSocialPlatformFilter(platform || 'all');
+                  navigateTab('socials');
+                }}
                 onAddAccount={() => setAccountModal({ open: true, editing: null })}
                 onEditAccount={(acc) => setAccountModal({ open: true, editing: acc })}
                 onSaveAccountNotes={(acc, nextNotes) => {
@@ -1092,6 +1162,19 @@ export default function App() {
               onSaveProject={saveProject}
               onDeleteProject={deleteProject}
               onReorderProjects={reorderProjects}
+              onOpenAccount={openAccountDetail}
+              onCopy={handleCopy}
+            />
+          )}
+
+          {activeTab === 'socials' && (
+            <SocialsView
+              vault={vault}
+              platformFilter={socialPlatformFilter}
+              onChangePlatformFilter={setSocialPlatformFilter}
+              onSaveSocial={saveSocial}
+              onDeleteSocial={deleteSocial}
+              onReorderSocials={reorderSocials}
               onOpenAccount={openAccountDetail}
               onCopy={handleCopy}
             />
@@ -1200,7 +1283,7 @@ export default function App() {
           className={`mobile-nav-btn${activeTab === 'dashboard' ? ' active' : ''}`}
           onClick={() => navigateTab('dashboard')}
         >
-          <LayoutDashboard size={19} />
+          <LayoutDashboard size={18} />
           <span>Beranda</span>
           {totalAlerts > 0 && <span className="mobile-nav-dot" />}
         </button>
@@ -1209,7 +1292,7 @@ export default function App() {
           className={`mobile-nav-btn${activeTab === 'accounts' ? ' active' : ''}`}
           onClick={() => navigateTab('accounts')}
         >
-          <Mail size={19} />
+          <Mail size={18} />
           <span>Akun</span>
         </button>
         <button
@@ -1217,15 +1300,23 @@ export default function App() {
           className={`mobile-nav-btn${activeTab === 'projects' ? ' active' : ''}`}
           onClick={() => navigateTab('projects')}
         >
-          <FolderKanban size={19} />
+          <FolderKanban size={18} />
           <span>Project</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-btn${activeTab === 'socials' ? ' active' : ''}`}
+          onClick={() => navigateTab('socials')}
+        >
+          <AtSign size={18} />
+          <span>Sosmed</span>
         </button>
         <button
           type="button"
           className={`mobile-nav-btn${activeTab === 'phones' ? ' active' : ''}`}
           onClick={() => navigateTab('phones')}
         >
-          <Smartphone size={19} />
+          <Smartphone size={18} />
           <span>SIM</span>
           {urgentSimCount > 0 && <span className="mobile-nav-dot" />}
         </button>
@@ -1234,7 +1325,7 @@ export default function App() {
           className={`mobile-nav-btn${activeTab === 'settings' ? ' active' : ''}`}
           onClick={() => navigateTab('settings')}
         >
-          <Settings size={19} />
+          <Settings size={18} />
           <span>Setelan</span>
         </button>
       </nav>

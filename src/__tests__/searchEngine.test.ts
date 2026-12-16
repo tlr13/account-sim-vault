@@ -76,4 +76,12 @@ describe('Global Reverse-Lookup Search Engine', () => {
     expect(claudeResults[0].badgeText).toBe('Claude');
     expect(claudeResults[0].copyValue).toBe('rafi.personal@gmail.com');
   });
+
+  it('finds social accounts by username or platform and returns the linked email', () => {
+    const results = searchVault(vault, '@rafi.dev');
+    expect(results.length).toBeGreaterThan(0);
+    expect(results[0].category).toBe('social');
+    expect(results[0].badgeText).toBe('TikTok');
+    expect(results[0].copyValue).toBe('rafi.clouddev@gmail.com');
+  });
 });

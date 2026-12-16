@@ -2,6 +2,7 @@ import {
   createEmptyVault,
   normalizeAccountRecord,
   normalizeProjectRecord,
+  normalizeSocialRecord,
   type GoogleSheetsSyncConfig,
   type SyncSettings,
   type VaultData,
@@ -68,7 +69,12 @@ export async function testGoogleSheetsConnection(
 
 export async function pullVaultFromGoogleSheets(
   config: GoogleSheetsSyncConfig
-): Promise<{ vault: VaultData; spreadsheetName: string; hasProjectsField: boolean }> {
+): Promise<{
+  vault: VaultData;
+  spreadsheetName: string;
+  hasProjectsField: boolean;
+  hasSocialAccountsField: boolean;
+}> {
   const baseUrl = validateScriptUrl(config);
   const res = await fetch(buildGetUrl(baseUrl, 'pull', config.apiKey), {
     method: 'GET',
@@ -82,6 +88,7 @@ export async function pullVaultFromGoogleSheets(
   const base = createEmptyVault();
   const raw = data.vault;
   const hasProjectsField = Array.isArray(raw.projects);
+  const hasSocialAccountsField = Array.isArray(raw.socialAccounts);
   const vault: VaultData = {
     version: 1,
     exportedAt: data.serverTime || new Date().toISOString(),
@@ -97,6 +104,11 @@ export async function pullVaultFromGoogleSheets(
     projects: hasProjectsField
       ? raw.projects!.map((p) => normalizeProjectRecord(p)).filter((p) => p.name !== '')
       : base.projects,
+    socialAccounts: hasSocialAccountsField
+      ? raw.socialAccounts!
+          .map((s) => normalizeSocialRecord(s))
+          .filter((s) => s.platform !== '' || s.username !== '')
+      : base.socialAccounts,
     cloudProjects: Array.isArray(raw.cloudProjects) ? raw.cloudProjects : base.cloudProjects,
     connectedWebsites: Array.isArray(raw.connectedWebsites)
       ? raw.connectedWebsites
@@ -109,6 +121,7 @@ export async function pullVaultFromGoogleSheets(
     vault,
     spreadsheetName: data.spreadsheetName || 'Google Sheets',
     hasProjectsField,
+    hasSocialAccountsField,
   };
 }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizeProjectRecord,
+  normalizeSocialRecord,
+  reorderById,
   reorderProjectList,
   syncProjectIdPlatform,
   type ProjectItem,
@@ -79,5 +81,14 @@ describe('reorderProjectList & project platform helpers', () => {
     expect(syncProjectIdPlatform('prj_12345', 'claude')).toBe('prj_claude_12345');
     expect(syncProjectIdPlatform('prj_claude_12345', 'antigravity')).toBe('prj_ag_12345');
     expect(syncProjectIdPlatform('prj_ag_12345', 'claude')).toBe('prj_claude_12345');
+  });
+
+  it('normalizes and reorders social accounts cleanly', () => {
+    const s1 = normalizeSocialRecord({ id: 'soc_1', platform: 'Instagram', username: '@satu' });
+    const s2 = normalizeSocialRecord({ id: 'soc_2', platform: 'TikTok', username: '@dua' });
+    expect(s1.platform).toBe('Instagram');
+    expect(s1.username).toBe('@satu');
+    const reordered = reorderById([s1, s2], 'soc_2', 'soc_1', 'before');
+    expect(reordered.map((s) => s.id)).toEqual(['soc_2', 'soc_1']);
   });
 });

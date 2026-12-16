@@ -1,4 +1,5 @@
 import {
+  AtSign,
   Cloud,
   Copy,
   CreditCard,
@@ -26,6 +27,7 @@ interface GlobalSearchModalProps {
 const CATEGORY_OPTIONS: { value: SearchCategory; label: string }[] = [
   { value: 'all', label: 'Semua' },
   { value: 'project', label: 'Project' },
+  { value: 'social', label: 'Sosmed' },
   { value: 'account', label: 'Akun Google' },
   { value: 'phone', label: 'Kartu SIM' },
   { value: 'cloud', label: 'Cloud' },
@@ -38,6 +40,8 @@ function CategoryIcon({ category }: { category: GlobalSearchResult['category'] }
   switch (category) {
     case 'account':
       return <Mail size={16} />;
+    case 'social':
+      return <AtSign size={16} />;
     case 'phone':
       return <Smartphone size={16} />;
     case 'cloud':
