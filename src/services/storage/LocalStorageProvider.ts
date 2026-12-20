@@ -8,6 +8,8 @@ const SETTINGS_STORAGE_KEY = 'accvault_sync_settings_v1';
 const THEME_STORAGE_KEY = 'accvault_theme_v1';
 const PRIVACY_STORAGE_KEY = 'accvault_privacy_v1';
 const PENDING_PUSH_STORAGE_KEY = 'accvault_pending_push_v1';
+const GSHEETS_NATIVE_SOCIALS_KEY = 'accvault_gsheets_native_socials_v1';
+const SOCIALS_SYNCED_ONCE_KEY = 'accvault_socials_synced_once_v1';
 
 export function getDefaultSyncSettings(): SyncSettings {
   const envUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
@@ -124,3 +126,40 @@ export function setPendingCloudPush(pending: boolean): void {
     // ignore storage quota/privacy mode errors
   }
 }
+
+export function getGSheetsNativeSocials(): boolean {
+  try {
+    return localStorage.getItem(GSHEETS_NATIVE_SOCIALS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setGSheetsNativeSocials(supported: boolean): void {
+  try {
+    localStorage.setItem(GSHEETS_NATIVE_SOCIALS_KEY, supported ? '1' : '0');
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+}
+
+export function hasSocialsSyncedOnce(): boolean {
+  try {
+    return localStorage.getItem(SOCIALS_SYNCED_ONCE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSocialsSyncedOnce(synced: boolean): void {
+  try {
+    if (synced) {
+      localStorage.setItem(SOCIALS_SYNCED_ONCE_KEY, '1');
+    } else {
+      localStorage.removeItem(SOCIALS_SYNCED_ONCE_KEY);
+    }
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+}
+

@@ -49,6 +49,7 @@ import {
 } from './services/storage/GoogleSheetsStorageProvider';
 import {
   hasPendingCloudPush,
+  hasSocialsSyncedOnce,
   loadLocalVault,
   loadPrivacyPreference,
   loadSyncSettings,
@@ -134,6 +135,7 @@ function loadInitialSettingsWithPairing(): { settings: SyncSettings; paired: boo
 
 export default function App() {
   const [vault, setVault] = useState<VaultData>(() => loadLocalVault());
+  const vaultRef = useRef<VaultData>(vault);
   const [bootState] = useState(() => loadInitialSettingsWithPairing());
   const [settings, setSettings] = useState<SyncSettings>(() => bootState.settings);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadThemePreference());
@@ -298,44 +300,62 @@ export default function App() {
       setSyncState('syncing');
       try {
         if (settings.mode === 'gsheets') {
+          const hadSyncedSocialsBeforePull = hasSocialsSyncedOnce();
           const res = await pullVaultFromGoogleSheets(settings.gsheets);
-          let preservedLocalProjects = false;
-          let preservedLocalSocials = false;
-          setVault((prev) => {
-            const nextVault = {
-              ...res.vault,
-              projects: res.hasProjectsField ? res.vault.projects : (prev.projects ?? []),
-              socialAccounts: res.hasSocialAccountsField
-                ? res.vault.socialAccounts
-                : (prev.socialAccounts ?? []),
-            };
-            if (!res.hasProjectsField && (prev.projects ?? []).length > 0) {
-              preservedLocalProjects = true;
-            }
-            if (!res.hasSocialAccountsField && (prev.socialAccounts ?? []).length > 0) {
-              preservedLocalSocials = true;
-            }
-            saveLocalVault(nextVault);
-            return nextVault;
-          });
+          const prev = vaultRef.current;
+
+          const shouldKeepLocalProjects =
+            !res.hasProjectsField && (prev.projects ?? []).length > 0;
+          const shouldSyncLocalSocialsUp =
+            !res.hasSocialAccountsField &&
+            !res.hasBridgedSocials &&
+            !hadSyncedSocialsBeforePull &&
+            (prev.socialAccounts ?? []).length > 0;
+          const shouldMigrateBridgedToNative =
+            res.hasSocialAccountsField && res.hasBridgedSocials;
+
+          const nextVault: VaultData = {
+            ...res.vault,
+            projects: shouldKeepLocalProjects ? (prev.projects ?? []) : res.vault.projects,
+            socialAccounts: shouldSyncLocalSocialsUp
+              ? (prev.socialAccounts ?? [])
+              : res.vault.socialAccounts,
+          };
+
+          vaultRef.current = nextVault;
+          saveLocalVault(nextVault);
+          setVault(nextVault);
           lastPullTimestampRef.current = Date.now();
           setSyncState('synced');
           setLastSyncText(
             `Auto-sync Google Sheets · ${new Date().toLocaleTimeString('id-ID')}`
           );
-          if (preservedLocalProjects || preservedLocalSocials) {
-            const itemsLabel = [
-              preservedLocalProjects ? 'Project' : '',
-              preservedLocalSocials ? 'Akun Sosmed' : '',
-            ]
-              .filter(Boolean)
-              .join(' & ');
+
+          if (
+            (shouldSyncLocalSocialsUp || shouldMigrateBridgedToNative) &&
+            settings.gsheets.autoSync
+          ) {
+            if (shouldSyncLocalSocialsUp) {
+              setPendingCloudPush(true);
+            }
+            void pushToActiveCloud(nextVault, settings, !shouldSyncLocalSocialsUp);
+          }
+
+          if (shouldKeepLocalProjects) {
             showToast(
-              `Data ${itemsLabel} lokal diamankan. Update Code.gs (New version) agar ikut sinkron ke Google Sheets.`
+              'Data Project lokal diamankan. Update Code.gs (New version) agar ikut sinkron ke Google Sheets.'
+            );
+          } else if (shouldSyncLocalSocialsUp && settings.gsheets.autoSync) {
+            showToast(
+              `Menyinkronkan ${nextVault.socialAccounts.length} akun sosmed lokal ke Google Sheets...`
+            );
+          } else if (shouldSyncLocalSocialsUp && !settings.gsheets.autoSync) {
+            showToast(
+              'Data Akun Sosmed lokal diamankan. Klik Push ke Sheets agar ikut tersinkron.'
             );
           } else if (!silent) {
             showToast(
-              `Data terbaru ditarik (${res.vault.googleAccounts.length} akun, ${res.vault.phoneNumbers.length} SIM)`
+              `Data terbaru ditarik (${nextVault.googleAccounts.length} akun, ${nextVault.phoneNumbers.length} SIM, ${nextVault.socialAccounts.length} sosmed)`
             );
           }
         } else if (settings.mode === 'github') {
@@ -347,6 +367,7 @@ export default function App() {
             setSyncState('idle');
             return;
           }
+          vaultRef.current = res.vault;
           setVault(res.vault);
           saveLocalVault(res.vault);
           const updated: SyncSettings = {
@@ -361,6 +382,7 @@ export default function App() {
           if (!silent) showToast('Data terbaru berhasil ditarik dari GitHub!');
         } else if (settings.mode === 'supabase') {
           const remote = await pullVaultFromSupabase(settings.supabase);
+          vaultRef.current = remote;
           setVault(remote);
           saveLocalVault(remote);
           lastPullTimestampRef.current = Date.now();
@@ -375,7 +397,7 @@ export default function App() {
         }
       }
     },
-    [settings, showToast]
+    [settings, showToast, pushToActiveCloud]
   );
 
   // Auto-Pull on mount and when returning to the app tab on HP / Laptop
@@ -410,6 +432,7 @@ export default function App() {
     settings,
   });
   useEffect(() => {
+    vaultRef.current = vault;
     autoSyncRef.current = {
       canAutoPull,
       canAutoPush,
@@ -464,31 +487,30 @@ export default function App() {
 
   const commitVault = useCallback(
     (updater: (prev: VaultData) => VaultData) => {
-      setVault((prev) => {
-        const next = updater(prev);
-        saveLocalVault(next);
+      const next = updater(vaultRef.current);
+      vaultRef.current = next;
+      saveLocalVault(next);
+      setVault(next);
 
-        const shouldAutoPush =
-          (settings.mode === 'gsheets' &&
-            settings.gsheets.autoSync &&
-            Boolean(settings.gsheets.scriptUrl.trim())) ||
-          (settings.mode === 'github' &&
-            settings.github.autoSync &&
-            Boolean(settings.github.token.trim())) ||
-          (settings.mode === 'supabase' &&
-            settings.supabase.autoSync &&
-            Boolean(activeSupabaseUser));
+      const shouldAutoPush =
+        (settings.mode === 'gsheets' &&
+          settings.gsheets.autoSync &&
+          Boolean(settings.gsheets.scriptUrl.trim())) ||
+        (settings.mode === 'github' &&
+          settings.github.autoSync &&
+          Boolean(settings.github.token.trim())) ||
+        (settings.mode === 'supabase' &&
+          settings.supabase.autoSync &&
+          Boolean(activeSupabaseUser));
 
-        if (shouldAutoPush) {
-          setPendingCloudPush(true);
-          if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-          syncTimerRef.current = window.setTimeout(() => {
-            syncTimerRef.current = null;
-            void pushToActiveCloud(next, settings, true);
-          }, 350);
-        }
-        return next;
-      });
+      if (shouldAutoPush) {
+        setPendingCloudPush(true);
+        if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = window.setTimeout(() => {
+          syncTimerRef.current = null;
+          void pushToActiveCloud(next, settings, true);
+        }, 350);
+      }
     },
     [settings, activeSupabaseUser, pushToActiveCloud]
   );

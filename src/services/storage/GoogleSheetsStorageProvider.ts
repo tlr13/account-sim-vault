@@ -3,11 +3,149 @@ import {
   normalizeAccountRecord,
   normalizeProjectRecord,
   normalizeSocialRecord,
+  parseSocialPlatforms,
   type GoogleSheetsSyncConfig,
+  type OtherAsset,
+  type SocialAccount,
   type SyncSettings,
   type VaultData,
 } from '../../types/models';
 import { normalizePhoneNumber } from '../../utils/simStatus';
+import {
+  getGSheetsNativeSocials,
+  setGSheetsNativeSocials,
+  setSocialsSyncedOnce,
+} from './LocalStorageProvider';
+
+export const LEGACY_SOCIAL_ASSET_TYPE = '__accvault_social__';
+
+export function socialToLegacyOtherAsset(soc: SocialAccount): OtherAsset {
+  const platforms = parseSocialPlatforms(soc.platforms, soc.platform);
+  const safePlatforms = platforms.length > 0 ? platforms : ['Lainnya'];
+  return {
+    id: soc.id,
+    accountId: soc.accountId,
+    assetType: LEGACY_SOCIAL_ASSET_TYPE,
+    title: soc.username || safePlatforms.join(', '),
+    identifier: soc.email,
+    url: soc.profileUrl,
+    tags: safePlatforms,
+    customFields: soc.username ? [] : [{ key: 'empty_username', value: '1' }],
+    notes: soc.notes,
+    updatedAt: soc.updatedAt,
+  };
+}
+
+export function legacyOtherAssetToSocial(asset: OtherAsset): SocialAccount {
+  const hasEmptyUsername = (asset.customFields ?? []).some(
+    (cf) => cf.key === 'empty_username' && cf.value === '1'
+  );
+  const platforms = parseSocialPlatforms(asset.tags, '');
+  return normalizeSocialRecord({
+    id: asset.id,
+    platform: platforms.join(', '),
+    platforms,
+    username: hasEmptyUsername ? '' : asset.title,
+    email: asset.identifier,
+    accountId: asset.accountId,
+    profileUrl: asset.url,
+    notes: asset.notes,
+    updatedAt: asset.updatedAt,
+  });
+}
+
+export function prepareVaultForGoogleSheetsPush(
+  vault: VaultData,
+  supportsNativeSocials: boolean
+): VaultData {
+  const cleanOtherAssets = (vault.otherAssets ?? []).filter(
+    (o) => o.assetType !== LEGACY_SOCIAL_ASSET_TYPE
+  );
+  const normalizedSocials = (vault.socialAccounts ?? []).map((s) => normalizeSocialRecord(s));
+  if (supportsNativeSocials) {
+    return {
+      ...vault,
+      socialAccounts: normalizedSocials,
+      otherAssets: cleanOtherAssets,
+    };
+  }
+  // Legacy Code.gs does not have a Social_Accounts sheet yet: mirror socialAccounts inside
+  // Other_Assets with a private marker so PC <-> Google Sheets <-> HP sync works immediately.
+  return {
+    ...vault,
+    socialAccounts: normalizedSocials,
+    otherAssets: [...cleanOtherAssets, ...normalizedSocials.map(socialToLegacyOtherAsset)],
+  };
+}
+
+export function parsePulledGoogleSheetsVault(
+  raw: Partial<VaultData>,
+  serverTime?: string
+): {
+  vault: VaultData;
+  hasProjectsField: boolean;
+  hasSocialAccountsField: boolean;
+  hasBridgedSocials: boolean;
+} {
+  const base = createEmptyVault();
+  const hasProjectsField = Array.isArray(raw.projects);
+  const hasSocialAccountsField = Array.isArray(raw.socialAccounts);
+
+  const rawOtherAssets = Array.isArray(raw.otherAssets) ? raw.otherAssets : base.otherAssets;
+  const cleanOtherAssets: OtherAsset[] = [];
+  const bridgedSocials: SocialAccount[] = [];
+  for (const item of rawOtherAssets) {
+    if (item && item.assetType === LEGACY_SOCIAL_ASSET_TYPE) {
+      bridgedSocials.push(legacyOtherAssetToSocial(item));
+    } else if (item) {
+      cleanOtherAssets.push(item);
+    }
+  }
+
+  const nativeSocials = hasSocialAccountsField
+    ? raw.socialAccounts!
+        .map((s) => normalizeSocialRecord(s))
+        .filter((s) => s.platform !== '' || s.username !== '')
+    : [];
+
+  const resolvedSocials =
+    hasSocialAccountsField && nativeSocials.length > 0
+      ? nativeSocials
+      : bridgedSocials.length > 0
+        ? bridgedSocials
+        : base.socialAccounts;
+
+  const vault: VaultData = {
+    version: 1,
+    exportedAt: serverTime || new Date().toISOString(),
+    phoneNumbers: Array.isArray(raw.phoneNumbers)
+      ? raw.phoneNumbers.map((p) => ({
+          ...p,
+          phoneNumber: normalizePhoneNumber(p.phoneNumber),
+        }))
+      : base.phoneNumbers,
+    googleAccounts: Array.isArray(raw.googleAccounts)
+      ? raw.googleAccounts.map((a) => normalizeAccountRecord(a))
+      : base.googleAccounts,
+    projects: hasProjectsField
+      ? raw.projects!.map((p) => normalizeProjectRecord(p)).filter((p) => p.name !== '')
+      : base.projects,
+    socialAccounts: resolvedSocials,
+    cloudProjects: Array.isArray(raw.cloudProjects) ? raw.cloudProjects : base.cloudProjects,
+    connectedWebsites: Array.isArray(raw.connectedWebsites)
+      ? raw.connectedWebsites
+      : base.connectedWebsites,
+    subscriptions: Array.isArray(raw.subscriptions) ? raw.subscriptions : base.subscriptions,
+    otherAssets: cleanOtherAssets,
+  };
+
+  return {
+    vault,
+    hasProjectsField,
+    hasSocialAccountsField,
+    hasBridgedSocials: bridgedSocials.length > 0,
+  };
+}
 
 interface AppsScriptResponse {
   ok: boolean;
@@ -74,6 +212,7 @@ export async function pullVaultFromGoogleSheets(
   spreadsheetName: string;
   hasProjectsField: boolean;
   hasSocialAccountsField: boolean;
+  hasBridgedSocials: boolean;
 }> {
   const baseUrl = validateScriptUrl(config);
   const res = await fetch(buildGetUrl(baseUrl, 'pull', config.apiKey), {
@@ -85,43 +224,15 @@ export async function pullVaultFromGoogleSheets(
     throw new Error(data.error || 'Gagal menarik data dari Google Sheets.');
   }
 
-  const base = createEmptyVault();
-  const raw = data.vault;
-  const hasProjectsField = Array.isArray(raw.projects);
-  const hasSocialAccountsField = Array.isArray(raw.socialAccounts);
-  const vault: VaultData = {
-    version: 1,
-    exportedAt: data.serverTime || new Date().toISOString(),
-    phoneNumbers: Array.isArray(raw.phoneNumbers)
-      ? raw.phoneNumbers.map((p) => ({
-          ...p,
-          phoneNumber: normalizePhoneNumber(p.phoneNumber),
-        }))
-      : base.phoneNumbers,
-    googleAccounts: Array.isArray(raw.googleAccounts)
-      ? raw.googleAccounts.map((a) => normalizeAccountRecord(a))
-      : base.googleAccounts,
-    projects: hasProjectsField
-      ? raw.projects!.map((p) => normalizeProjectRecord(p)).filter((p) => p.name !== '')
-      : base.projects,
-    socialAccounts: hasSocialAccountsField
-      ? raw.socialAccounts!
-          .map((s) => normalizeSocialRecord(s))
-          .filter((s) => s.platform !== '' || s.username !== '')
-      : base.socialAccounts,
-    cloudProjects: Array.isArray(raw.cloudProjects) ? raw.cloudProjects : base.cloudProjects,
-    connectedWebsites: Array.isArray(raw.connectedWebsites)
-      ? raw.connectedWebsites
-      : base.connectedWebsites,
-    subscriptions: Array.isArray(raw.subscriptions) ? raw.subscriptions : base.subscriptions,
-    otherAssets: Array.isArray(raw.otherAssets) ? raw.otherAssets : base.otherAssets,
-  };
+  const parsed = parsePulledGoogleSheetsVault(data.vault, data.serverTime);
+  setGSheetsNativeSocials(parsed.hasSocialAccountsField);
+  if (parsed.hasSocialAccountsField || parsed.hasBridgedSocials) {
+    setSocialsSyncedOnce(true);
+  }
 
   return {
-    vault,
+    ...parsed,
     spreadsheetName: data.spreadsheetName || 'Google Sheets',
-    hasProjectsField,
-    hasSocialAccountsField,
   };
 }
 
@@ -130,6 +241,7 @@ export async function pushVaultToGoogleSheets(
   vault: VaultData
 ): Promise<{ spreadsheetName: string; updatedAt: string }> {
   const baseUrl = validateScriptUrl(config);
+  const payloadVault = prepareVaultForGoogleSheetsPush(vault, getGSheetsNativeSocials());
   // Use text/plain so browsers skip CORS OPTIONS preflight (required for Google Apps Script)
   const res = await fetch(baseUrl, {
     method: 'POST',
@@ -139,7 +251,7 @@ export async function pushVaultToGoogleSheets(
     body: JSON.stringify({
       action: 'push',
       key: config.apiKey.trim(),
-      vault,
+      vault: payloadVault,
     }),
   });
 
@@ -148,6 +260,7 @@ export async function pushVaultToGoogleSheets(
     throw new Error(data.error || 'Gagal menyimpan data ke Google Sheets.');
   }
 
+  setSocialsSyncedOnce(true);
   return {
     spreadsheetName: data.spreadsheetName || 'Google Sheets',
     updatedAt: data.updatedAt || new Date().toISOString(),
